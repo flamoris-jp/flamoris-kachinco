@@ -54,7 +54,7 @@ contain `gothic`, `mincho` snapshots and a Kinetai `template`. Its three explici
 contour pairs target Noto Sans/Serif CJK JP 「あ」. This is authored correspondence,
 not a generic automatic matcher. Original cubic endpoint paths are preserved;
 intermediate frames use equal-arclength samples and opposite winding for holes.
-Edit the script/data to change the morph, colors or spiral without adding a new
+Edit the script/data to change the morph, colors or trajectory without adding a new
 native named effect.
 
 For existing host clips:
@@ -76,6 +76,10 @@ and `text_outlines`. `author_script` is a read-only authoring query; it returns 
 validated document and does not apply it. Persistent edits use the usual guarded
 native commands. Runtime paths are operator configuration, not MCP parameters.
 Live Hub/installed producer acceptance remains separate from source registration.
+MCP transport frame limits may be smaller than the authoring data budget: these
+queries currently return inline JSON. Use CLI for large compositions/pixel packs
+until chunked result/apply transport is delivered; only small read-only MCP
+requests are covered by the current integration test.
 
 ## Pixel processing
 
@@ -119,7 +123,7 @@ occurs only during operator/package setup, never in response to script contents.
 Upstream CPython and Wasmtime licenses remain in the installed runtime tree.
 
 The guest has 256 MiB linear memory, bounded table/instance counts, 20 billion
-fuel units, 64 MiB stdout and 32 KiB stderr. The parent applies a 30-second wall
+fuel units, 64 MiB stdout and 32 KiB stderr. The parent admits one active job per application and applies a 30-second wall
 limit and bounded pipe reads; Windows uses a 1 GiB process Job limit, Linux host
 CPU/core/file limits apply. Source is at most 64 KiB and script documents/inputs/
 results at most 64 MiB. These are actual execution/data budgets, not a 64-loop
