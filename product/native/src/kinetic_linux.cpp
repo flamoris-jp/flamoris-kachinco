@@ -1,5 +1,6 @@
 #ifndef _WIN32
 #include "kinetic_vectors.hpp"
+#include "kinetic_deformation.hpp"
 #include "kachinco_native.h"
 #include "buffer.hpp"
 #include <pango/pangocairo.h>
@@ -13,7 +14,7 @@
 
 namespace {
 using path_ptr=std::shared_ptr<cairo_path_t>;
-struct part {path_ptr path;std::array<double,4> fill{1,1,1,1};};
+struct part {path_ptr path;std::array<double,4> fill{1,1,1,1};std::vector<kn_text::vector_command> commands{};};
 struct shape {std::vector<part> parts;double x=0,y=0;uint32_t source=0,unit=0;};
 struct layout {std::vector<shape> shapes;uint32_t count=0;std::set<std::string> faces,warnings;size_t bytes=0;};
 path_ptr capture(cairo_t* cr) {
@@ -26,6 +27,20 @@ void append(cairo_t* cr,const kn_text::vector_path& path) {
     for(const auto& c:path.commands){const auto& v=c.values;
         if(c.op=='M')cairo_move_to(cr,v[0],v[1]);else if(c.op=='L')cairo_line_to(cr,v[0],v[1]);
         else if(c.op=='C')cairo_curve_to(cr,v[0],v[1],v[2],v[3],v[4],v[5]);else cairo_close_path(cr);}
+}
+std::vector<kn_text::vector_command> outline(const cairo_path_t& path) {
+    std::vector<kn_text::vector_command> result;
+    for(int i=0;i<path.num_data;i+=path.data[i].header.length) {
+        const auto* p=path.data+i;kn_text::vector_command c{};
+        if(p->header.type==CAIRO_PATH_MOVE_TO||p->header.type==CAIRO_PATH_LINE_TO) {
+            c.op=p->header.type==CAIRO_PATH_MOVE_TO?'M':'L';c.values[0]=p[1].point.x;c.values[1]=p[1].point.y;
+        }else if(p->header.type==CAIRO_PATH_CURVE_TO) {
+            c.op='C';for(int j=0;j<3;++j){c.values[j*2]=p[j+1].point.x;c.values[j*2+1]=p[j+1].point.y;}
+        }else if(p->header.type==CAIRO_PATH_CLOSE_PATH)c.op='Z';
+        else throw std::invalid_argument("Kinetic Cairo outline command");
+        result.push_back(c);
+    }
+    return result;
 }
 layout make_layout(cairo_t* cr,const kn_text::json& clip,int width) {
     layout result;
@@ -67,7 +82,7 @@ layout make_layout(cairo_t* cr,const kn_text::json& clip,int width) {
         result.count=static_cast<uint32_t>(starts.size());
         for(auto& s:result.shapes)s.unit=static_cast<uint32_t>(std::distance(starts.begin(),starts.find(s.source)));
     }
-    for(const auto& s:result.shapes)for(const auto& p:s.parts)result.bytes+=static_cast<size_t>(p.path->num_data)*sizeof(cairo_path_data_t);
+    for(auto& s:result.shapes)for(auto& p:s.parts){p.commands=outline(*p.path);result.bytes+=static_cast<size_t>(p.path->num_data)*sizeof(cairo_path_data_t)+p.commands.capacity()*sizeof(kn_text::vector_command);}
     return result;
 }
 }
@@ -101,18 +116,25 @@ int32_t KN_CALL kn_text_render(kn_text_renderer* r,const uint8_t* data,uint32_t 
         auto surface=std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)>(cairo_image_surface_create_for_data(bgra,CAIRO_FORMAT_ARGB32,width,height,width*4),cairo_surface_destroy);
         auto cr=std::unique_ptr<cairo_t,decltype(&cairo_destroy)>(cairo_create(surface.get()),cairo_destroy);
         if(cairo_surface_status(surface.get())||cairo_status(cr.get()))throw std::runtime_error("Cairo surface allocation failed");
-        const auto& d=r->document;double sx=static_cast<double>(width)/d.at("width").get<double>(),sy=static_cast<double>(height)/d.at("height").get<double>();size_t budget=2000000;
+        const auto& d=r->document;double sx=static_cast<double>(width)/d.at("width").get<double>(),sy=static_cast<double>(height)/d.at("height").get<double>();size_t budget=2000000,point_budget=131072;
         for(const auto& clip:d.at("clips")) {
             auto start=std::stoll(clip.at("startTicks").get<std::string>()),duration=std::stoll(clip.at("durationTicks").get<std::string>());if(tick<start||tick-start>=duration)continue;
             auto& layout=r->get_layout(cr.get(),clip,d.at("width").get<int>());r->faces.insert(layout.faces.begin(),layout.faces.end());r->warnings.insert(layout.warnings.begin(),layout.warnings.end());
             for(const auto& glyph:layout.shapes) {
-                auto m=kn_text::evaluate(clip,tick,glyph.unit,layout.count,&budget);if(m.opacity<=0||m.scale==0)continue;
+                auto m=kn_text::evaluate(clip,tick,glyph.unit,layout.count,&budget);if(m.opacity<=0||m.scale==0||std::abs(m.scale_x*m.scale_y-m.shear_x*m.shear_y)<1e-12)continue;
+                std::vector<path_ptr> warped;
+                cairo_identity_matrix(cr.get());
+                if(kn_text::has_deformation(clip))for(const auto& p:glyph.parts) {
+                    kn_text::vector_path path;path.commands=kn_text::deform_outline(p.commands,clip,tick,glyph.unit,layout.count,budget,point_budget);
+                    append(cr.get(),path);warped.push_back(capture(cr.get()));
+                }
+                const auto draw_path=[&](size_t i){cairo_new_path(cr.get());cairo_append_path(cr.get(),warped.empty()?glyph.parts[i].path.get():warped[i].get());};
                 cairo_save(cr.get());cairo_identity_matrix(cr.get());cairo_push_group(cr.get());
-                const auto matrix=[&](double dx,double dy){cairo_identity_matrix(cr.get());cairo_scale(cr.get(),sx,sy);cairo_translate(cr.get(),glyph.x+clip.at("x").get<double>()+m.x+dx,glyph.y+clip.at("y").get<double>()+m.y+dy);cairo_rotate(cr.get(),m.rotation*3.14159265358979323846/180);cairo_scale(cr.get(),m.scale,m.scale);};
+                const auto matrix=[&](double dx,double dy){cairo_identity_matrix(cr.get());cairo_scale(cr.get(),sx,sy);cairo_translate(cr.get(),glyph.x+clip.at("x").get<double>()+m.x+dx,glyph.y+clip.at("y").get<double>()+m.y+dy);cairo_rotate(cr.get(),m.rotation*3.14159265358979323846/180);cairo_matrix_t axis{m.scale*m.scale_x,m.scale*m.shear_y,m.scale*m.shear_x,m.scale*m.scale_y,0,0};cairo_transform(cr.get(),&axis);};
                 const auto color=[&](const kn_text::json& c){cairo_set_source_rgba(cr.get(),c[0].get<double>(),c[1].get<double>(),c[2].get<double>(),c[3].get<double>());};
-                if(clip.at("shadowColor")[3].get<double>()>0){matrix(clip.at("shadowX").get<double>(),clip.at("shadowY").get<double>());color(clip.at("shadowColor"));for(const auto& p:glyph.parts){cairo_new_path(cr.get());cairo_append_path(cr.get(),p.path.get());cairo_fill(cr.get());}}
+                if(clip.at("shadowColor")[3].get<double>()>0){matrix(clip.at("shadowX").get<double>(),clip.at("shadowY").get<double>());color(clip.at("shadowColor"));for(size_t i=0;i<glyph.parts.size();++i){draw_path(i);cairo_fill(cr.get());}}
                 matrix(0,0);
-                for(const auto& p:glyph.parts){cairo_new_path(cr.get());cairo_append_path(cr.get(),p.path.get());double stroke=clip.at("strokeWidth").get<double>();
+                for(size_t i=0;i<glyph.parts.size();++i){const auto& p=glyph.parts[i];draw_path(i);double stroke=clip.at("strokeWidth").get<double>();
                     if(stroke>0){color(clip.at("strokeColor"));cairo_set_line_width(cr.get(),stroke*2);cairo_stroke_preserve(cr.get());}
                     const auto& tint=clip.at("color");cairo_set_source_rgba(cr.get(),p.fill[0]*tint[0].get<double>(),p.fill[1]*tint[1].get<double>(),p.fill[2]*tint[2].get<double>(),p.fill[3]*tint[3].get<double>());cairo_fill(cr.get());}
                 cairo_pop_group_to_source(cr.get());cairo_paint_with_alpha(cr.get(),m.opacity);cairo_restore(cr.get());
@@ -121,6 +143,24 @@ int32_t KN_CALL kn_text_render(kn_text_renderer* r,const uint8_t* data,uint32_t 
         if(cairo_status(cr.get()))throw std::runtime_error("Cairo native text drawing failed");
         cairo_surface_flush(surface.get());return KN_OK;
     }catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(const std::exception& e){try{std::lock_guard<std::mutex> lock(r->gate);r->last_error=e.what();}catch(...){}return KN_INVALID_ARGUMENT;}catch(...){return KN_INTERNAL_ERROR;}
+}
+
+int32_t KN_CALL kn_text_outline(kn_text_renderer* r,const uint8_t* data,uint32_t size,uint32_t clip_index,kn_buffer** output) noexcept {
+    if(!r||!data||!size||size>16*1024*1024||!output)return KN_INVALID_ARGUMENT;
+    *output=nullptr;
+    try {
+        std::lock_guard<std::mutex> lock(r->gate);
+        auto document=kn_editor::parse(std::string(reinterpret_cast<const char*>(data),size));kn_text::validate(document);
+        if(clip_index>=document.at("clips").size())return KN_INVALID_ARGUMENT;
+        const auto& clip=document.at("clips")[clip_index];
+        auto surface=std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)>(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
+        auto cr=std::unique_ptr<cairo_t,decltype(&cairo_destroy)>(cairo_create(surface.get()),cairo_destroy);
+        auto& layout=r->get_layout(cr.get(),clip,document.at("width").get<int>());
+        std::vector<kn_text::vector_unit> units;
+        for(const auto& s:layout.shapes){kn_text::vector_unit unit{s.x,s.y,s.unit,{}};for(const auto& p:s.parts)unit.paths.push_back({p.commands,p.fill});units.push_back(std::move(unit));}
+        auto wire=kn_text::outline_snapshot(clip,units,{layout.faces.begin(),layout.faces.end()}).dump();
+        auto buffer=std::make_unique<kn_buffer>();buffer->data=std::make_shared<const std::vector<uint8_t>>(wire.begin(),wire.end());*output=buffer.release();return KN_OK;
+    }catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(...){return KN_INVALID_ARGUMENT;}
 }
 int32_t KN_CALL kn_text_renderer_info(kn_text_renderer* r,kn_buffer** out) noexcept {
     if(!r||!out)return KN_INVALID_ARGUMENT;

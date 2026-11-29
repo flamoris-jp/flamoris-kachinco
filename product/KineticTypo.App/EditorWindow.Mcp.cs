@@ -45,6 +45,8 @@ public sealed partial class EditorWindow : IMcpHost
                 (context, _, token) => context.ReadAsync(() => Json(new { revision = revision.ToString(CultureInfo.InvariantCulture), composition = document,
                     selectedClipId = Selected?["id"]?.GetValue<string>(), playheadTicks = Tick.ToString(CultureInfo.InvariantCulture), backend = renderer?.Info }))),
             KineticScriptMcpTools.Create(),
+            ScriptAuthoringMcpTools.Create(),
+            ScriptAuthoringMcpTools.CreateOutlines(),
             new HostTool<string>("edit_composition", "Apply one validated text-document command with ordinary Undo/Redo. The request guard must match the current revision.",
                 Json(new { type = "object", additionalProperties = false, required = new[] { "compositionJson" }, properties = new { compositionJson = new { type = "string", maxLength = KineticComposition.MaximumBytes } } }),
                 OperationKind.Transaction, input => { if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Count() != 1) throw new JsonException(); return input.GetProperty("compositionJson").GetString() ?? throw new JsonException(); },

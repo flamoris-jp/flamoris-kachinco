@@ -442,3 +442,39 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - EvaluatedFrame.EditNotes is an authoring projection only. Never include it in Captions or media pixels. Video, title/MCP capture and project-level SRT export exclude notes. Keep subtitle list/style scopes separate.
 - Required native capabilities are 1179647. Keep producer and Hub edit_batch AddTrack enum descriptors aligned. Existing projects without notes retain conditional v2–v8 encoding.
 - Run EditNoteTests, native editor contracts and Windows note/drag smoke; physical interaction is separate.
+
+## Scripted Kinetai outline authority (development candidate)
+
+- ADR 0033 adds nested program v3 (`deform` in em units, axis scale/shear).
+  Keep text document v1/v2 and conditional host schema 8 unchanged.
+- Restricted Python still compiles AST only; native immutable outlines, shared
+  sampler and evaluator supply both Cairo and D2D preview/export. No external
+  movie generator or per-frame Python execution substitutes for product behavior.
+- Point/motion share frame expression bounds, plus a frame-wide sampled-point
+  budget. Identity preserves old pixels; invalid domains/budgets fail visibly.
+- Required native capabilities are 3276799. Run compiler/native pixels, sanitizer
+  contracts, managed persistence and Windows WARP/build checks. Font topology
+  correspondence and physical acceptance remain separate from this point API.
+
+## Shared expressive script authoring (development candidate)
+
+- ADR 0034 permits normal Python authoring only inside the explicit supervised
+  WASI mode. AST-only Recipe/kinetic modes retain their existing contracts.
+- Kinetai, effects and transitions share one isolated runner. No host exec/eval
+  of supplied source, writable preopens, inherited environment/network/credentials
+  or automatic native-Python fallback. A subprocess alone is not a sandbox.
+- Authoring returns data. Validate it before native commands/publication; retain
+  source/inputs/runtime identity for explicit regeneration. Loading never executes.
+- Adversarial guest tests and real native/render/export evidence are required.
+  Record adapter gaps and physical acceptance separately; do not claim that a
+  passing sandbox probe completes the whole editing workflow.
+
+- The shared authoring candidate also exposes native outline snapshots (capability
+  4194304); required native capability mask is 7471103. Keep Windows package
+  identity and native contract expectations in sync.
+
+- Generic shared-script RGBA packs are data, validated through native RGBA decode
+  and materialized as normal Image clips/projects with source/input sidecars.
+  Use the same compositor/export; never add a second font/video renderer. Frame
+  publication uses a new staging folder and rejects malformed/oversized data
+  before encoding. Streaming and existing-clip media replacement are separate.

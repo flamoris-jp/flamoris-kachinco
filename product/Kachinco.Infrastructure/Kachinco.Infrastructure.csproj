@@ -8,4 +8,5 @@
     <PackageReference Include="Flamoris.Mcp.Core" Version="1.4.0" />
   </ItemGroup>
   <ItemGroup><None Update="recipe-worker.py" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><None Update="Scripting/*.py" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

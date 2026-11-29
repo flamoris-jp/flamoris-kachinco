@@ -30,6 +30,28 @@ std::vector<uint32_t> codepoints(const std::string& s) {
 }
 bool space(uint32_t c){return c==9||c==10||c==13||c==32||c==0x85||c==0xA0||c==0x1680||(c>=0x2000&&c<=0x200A)||c==0x2028||c==0x2029||c==0x202F||c==0x205F||c==0x3000||(c>=0x1C&&c<=0x1F);}
 }
+json outline_snapshot(const json& clip,const std::vector<vector_unit>& units,const std::vector<std::string>& faces) {
+    json result={{"format","kachinco-outline"},{"version",1},{"text",clip.at("text")},{"fontFamily",clip.at("fontFamily")},{"fontSize",clip.at("fontSize")},{"resolvedFonts",faces},{"units",json::array()}};
+    size_t budget=1000000;
+    for(const auto& unit:units) {
+        json paths=json::array();
+        for(const auto& path:unit.paths) {
+            json commands=json::array();json pending=nullptr;
+            for(const auto& c:path.commands) {
+                if(!budget--)throw std::invalid_argument("Outline snapshot geometry budget");
+                if(c.op=='M'){pending=json::array({"M",c.values[0],c.values[1]});continue;}
+                if(c.op=='Z'){if(!commands.empty()&&commands.back()[0]!="Z")commands.push_back(json::array({"Z"}));pending=nullptr;continue;}
+                if(!pending.is_null()){commands.push_back(pending);pending=nullptr;}
+                json command=json::array({std::string(1,c.op)});size_t n=c.op=='C'?6:2;
+                for(size_t i=0;i<n;++i){command.push_back(c.values[i]);}commands.push_back(command);
+            }
+            if(!commands.empty())paths.push_back({{"fill",path.fill},{"commands",commands}});
+        }
+        result["units"].push_back({{"index",unit.unit},{"origin",json::array({unit.x,unit.y})},{"paths",paths}});
+    }
+    if(result.dump().size()>16*1024*1024)throw std::invalid_argument("Outline snapshot size budget");
+    return result;
+}
 void validate_vectors(const json& clip,size_t& budget) {
     const auto& g=clip.at("glyphs");fields(g,{"version","source","units"});
     if(!g.at("version").is_number_integer()||g.at("version")!=1)throw std::invalid_argument("Unsupported Glyph geometry version");

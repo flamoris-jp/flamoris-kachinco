@@ -17,12 +17,14 @@ const std::map<std::string,size_t> arities={
     {"smoothstep",3},{"noise",3}};
 const std::set<std::string> variables={"t","duration","i","n","seed"};
 const std::set<std::string> outputs={"x","y","scale","rotation","opacity"};
+const std::set<std::string> point_variables={"t","duration","i","n","seed","x","y"};
+const std::set<std::string> extended_outputs={"scaleX","scaleY","shearX","shearY"};
 double finite(double value) {
     if(!std::isfinite(value)||std::abs(value)>1e9)
         throw std::invalid_argument("Kinetic expression nonfinite/range result");
     return value;
 }
-void validate_expression(const json& expression,size_t& nodes,size_t depth) {
+void validate_expression(const json& expression,size_t& nodes,size_t depth,const std::set<std::string>& allowed=variables) {
     if(++nodes>1024||depth>32)throw std::invalid_argument("Kinetic expression budget");
     if(!expression.is_array()||expression.empty()||!expression[0].is_string())
         throw std::invalid_argument("Kinetic expression array required");
@@ -32,13 +34,13 @@ void validate_expression(const json& expression,size_t& nodes,size_t depth) {
         finite(expression[1].get<double>());return;
     }
     if(op=="var") {
-        if(expression.size()!=2||!expression[1].is_string()||!variables.count(expression[1].get<std::string>()))
+        if(expression.size()!=2||!expression[1].is_string()||!allowed.count(expression[1].get<std::string>()))
             throw std::invalid_argument("Kinetic context variable");
         return;
     }
     auto found=arities.find(op);
     if(found==arities.end()||expression.size()!=found->second+1)throw std::invalid_argument("Kinetic expression opcode/arity");
-    for(size_t i=1;i<expression.size();++i)validate_expression(expression[i],nodes,depth+1);
+    for(size_t i=1;i<expression.size();++i)validate_expression(expression[i],nodes,depth+1,allowed);
 }
 uint32_t hash(uint32_t n) {n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;return n^(n>>16);}
 // Signed integer channels are normalized with explicit modulo before narrowing.
@@ -46,7 +48,7 @@ uint32_t channel(double v) {
     double n=std::fmod(std::floor(v),4294967296.0);if(n<0)n+=4294967296.0;
     return static_cast<uint32_t>(n);
 }
-struct context {double t,duration,i,n,seed;};
+struct context {double t,duration,i,n,seed,x=0,y=0;};
 double expression(const json& e,const context& c,size_t& budget) {
     if(budget==0)throw std::invalid_argument("Kinetic frame expression budget exceeded");
     --budget;
@@ -58,6 +60,8 @@ double expression(const json& e,const context& c,size_t& budget) {
         if(v=="duration")return c.duration;
         if(v=="i")return c.i;
         if(v=="n")return c.n;
+        if(v=="x")return c.x;
+        if(v=="y")return c.y;
         return c.seed;
     }
     const double a=expression(e[1],c,budget);
@@ -108,13 +112,21 @@ double expression(const json& e,const context& c,size_t& budget) {
 }
 }
 void validate_program_v2(const json& p) {
-    if(!p.is_object()||p.size()!=2||!p.contains("version")||p.at("version")!=2||
+    if(!p.is_object()||!p.contains("version")||!p.at("version").is_number_integer()||
+       (p.at("version")!=2&&p.at("version")!=3)||
        !p.contains("outputs")||!p.at("outputs").is_object()||p.dump().size()>65536)
         throw std::invalid_argument("Kinetic v2 program fields/size");
+    const bool v3=p.at("version")==3;
+    if(p.size()!=2+(v3&&p.contains("deform")?1u:0u))throw std::invalid_argument("Kinetic program fields");
     size_t nodes=0;
     for(auto it=p.at("outputs").begin();it!=p.at("outputs").end();++it) {
-        if(!outputs.count(it.key()))throw std::invalid_argument("Kinetic output property");
+        if(!outputs.count(it.key())&&!(v3&&extended_outputs.count(it.key())))throw std::invalid_argument("Kinetic output property");
         validate_expression(it.value(),nodes,1);
+    }
+    if(p.contains("deform")) {
+        const auto& d=p.at("deform");
+        if(!v3||!d.is_object()||d.size()!=2||!d.contains("x")||!d.contains("y"))throw std::invalid_argument("Kinetic deform axes required");
+        validate_expression(d.at("x"),nodes,1,point_variables);validate_expression(d.at("y"),nodes,1,point_variables);
     }
 }
 motion evaluate_program_v2(const json& clip,int64_t tick,uint32_t unit,uint32_t count,size_t* budget) {
@@ -131,8 +143,27 @@ motion evaluate_program_v2(const json& clip,int64_t tick,uint32_t unit,uint32_t 
     const auto& out=clip.at("program").at("outputs");
     auto get=[&](const char* name,double fallback){return out.contains(name)?finite(expression(out.at(name),c,remaining)):fallback;};
     m.x=get("x",0);m.y=get("y",0);m.rotation=get("rotation",0);m.scale=get("scale",1);m.opacity=std::clamp(get("opacity",1),0.0,1.0);
+    m.scale_x=get("scaleX",1);m.scale_y=get("scaleY",1);m.shear_x=get("shearX",0);m.shear_y=get("shearY",0);
     if(std::abs(m.x)>16384||std::abs(m.y)>16384||std::abs(m.rotation)>36000||m.scale<0||m.scale>1000)
         throw std::invalid_argument("Kinetic motion output outside bounds");
+    if(std::abs(m.scale_x)>1000||std::abs(m.scale_y)>1000||std::abs(m.shear_x)>1000||std::abs(m.shear_y)>1000)
+        throw std::invalid_argument("Kinetic axis transform outside bounds");
     return m;
+}
+bool has_deformation(const json& clip) {
+    const auto& p=clip.at("program");if(p.at("version")!=3||!p.contains("deform"))return false;
+    const auto& d=p.at("deform");
+    return d.at("x")!=json::array({"var","x"})||d.at("y")!=json::array({"var","y"});
+}
+std::array<double,2> deform_point(const json& clip,int64_t tick,uint32_t unit,uint32_t count,double x,double y,size_t& budget) {
+    const double size=clip.at("fontSize").get<double>();
+    const auto start=std::stoll(clip.at("startTicks").get<std::string>()),duration=std::stoll(clip.at("durationTicks").get<std::string>());
+    context c{static_cast<double>(tick-start)/KN_TICKS_PER_SECOND,static_cast<double>(duration)/KN_TICKS_PER_SECOND,
+        static_cast<double>(unit),static_cast<double>(count),clip.at("seed").get<double>(),x/size,y/size};
+    const auto& d=clip.at("program").at("deform");
+    const double dx=finite(expression(d.at("x"),c,budget)),dy=finite(expression(d.at("y"),c,budget));
+    if(std::abs(dx)>32||std::abs(dy)>32||std::abs(dx*size)>16384||std::abs(dy*size)>16384)
+        throw std::invalid_argument("Kinetic deformation outside coordinate bounds");
+    return {dx*size,dy*size};
 }
 }

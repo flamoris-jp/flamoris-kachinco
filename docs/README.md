@@ -68,3 +68,9 @@
 ## External CG clip boundary
 
 - [ADR 0031: external CG clips / legacy Scene Engine](decisions/0031-external-cg-clip-boundary.md): #124 tracks the receiving side; CG owns clip production research, Glyph owns shapes, and Cinema stays paused. No independent engine or universal scene schema is required.
+
+- [Scripted outline deformation](decisions/0033-kinetai-outline-scripts.md): program v3 point mapping and axis transforms; development candidate, separate from font correspondence.
+
+- [Scripted outline validation](reviews/kinetai-outline-validation.md): native/managed test results and CLI media provenance.
+
+- [Shared script authoring](shared-script-authoring.md), [ADR 0034](decisions/0034-shared-script-authoring.md): isolated ordinary Python and common Kinetai/effect/transition data adapters.

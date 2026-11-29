@@ -36,6 +36,16 @@ foreach ($engine in @('Kachinco.Core.dll', 'Kachinco.Native.dll', 'Kachinco.Nati
 foreach ($required in @('Kachinco.App.exe', 'Kachinco.Native.dll', 'recipe-worker.py', 'Flamoris.Mcp.Core.dll', 'Flamoris.Logging.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'PresentationFramework.dll', 'mcp/coreclr.dll', 'mcp/hostfxr.dll', 'mcp/hostpolicy.dll', 'mcp/Flamoris.Logging.dll')) {
     if (-not (Test-Path (Join-Path $bundle $required))) { throw "Required native shell dependency missing: $required" }
 }
+$scriptRuntime = Join-Path $repositoryRoot 'artifacts/script-runtime'
+if (-not (Test-Path (Join-Path $scriptRuntime 'runtime-manifest.json'))) {
+    & python (Join-Path $repositoryRoot 'product/packaging/install-script-runtime.py') $scriptRuntime
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned script runtime install failed.' }
+}
+$runtimeProofText = & python (Join-Path $repositoryRoot 'product/packaging/install-script-runtime.py') --verify $scriptRuntime
+if ($LASTEXITCODE -ne 0) { throw 'Pinned script runtime integrity failed.' }
+$runtimeProof = $runtimeProofText | ConvertFrom-Json
+$runtimeSourcePaths = @($runtimeProof.paths | ForEach-Object { 'script-runtime/' + $_ })
+Copy-Item -Recurse -Force $scriptRuntime (Join-Path $bundle 'script-runtime')
 $licenses = Join-Path $bundle 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 Copy-Item (Join-Path $repositoryRoot 'LICENSE') (Join-Path $licenses 'Kachinco-LICENSE')
@@ -48,7 +58,7 @@ foreach ($notice in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {
 }
 $revision = & git -C $repositoryRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Unable to record package source revision.' }
-@("commit=$revision", 'platform=win-x64', 'native-abi=1', 'required-capabilities=1179647', 'ticks-per-second=35280000') |
+@("commit=$revision", 'platform=win-x64', 'native-abi=1', 'required-capabilities=7471103', 'ticks-per-second=35280000') |
     Set-Content (Join-Path $bundle 'BUILD-INFO.txt') -Encoding utf8
 
 Copy-Item (Join-Path $repositoryRoot 'staging/windows-production.md') (Join-Path $bundle 'START-HERE.md')
@@ -56,4 +66,4 @@ Copy-Item (Join-Path $repositoryRoot 'staging/windows-native-phase2.md') (Join-P
 foreach ($required in @('BUILD-INFO.txt', 'START-HERE.md', 'NATIVE-ACCEPTANCE.md', 'licenses/Kachinco-LICENSE', 'licenses/nlohmann-json-LICENSE.MIT')) {
     if (-not (Test-Path -LiteralPath (Join-Path $bundle $required) -PathType Leaf)) { throw "Missing notice/provenance: $required" }
 }
-Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths @('recipe-worker.py', 'kinetai/recipe-worker.py')
+Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths (@('recipe-worker.py', 'kinetai/recipe-worker.py', 'Scripting/host.py', 'Scripting/guest.py', 'kinetai/Scripting/host.py', 'kinetai/Scripting/guest.py') + $runtimeSourcePaths)

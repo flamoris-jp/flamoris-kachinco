@@ -35,7 +35,7 @@ Analyzer, semantics nor a soundtrack is required.
 
 ## Motion scripts
 
-The IR editor shows the actual native program: v1 `ops` or v2 `outputs`. Presets
+The IR editor shows the actual native program: v1 `ops`, v2 `outputs`, or v3 `outputs`/`deform`. Presets
 are copied into each clip and never change applied work after a preset update.
 **Pythonスクリプト読込** accepts a literal-only Recipe extension, for example:
 
@@ -68,8 +68,8 @@ are not split into bytes/code points. Ignoring `i` applies the same displacement
 to the whole line. `seed` is the clip's saved unsigned seed. `x`/`y` are offsets
 from the clip origin, `rotation` is degrees, `scale` defaults to 1 and `opacity`
 defaults to 1 (clamped to 0..1). Scale/rotation act on each shaped glyph at its
-layout baseline, as in v1; this does not bend outlines or rotate the full line
-around its center.
+layout baseline, as in v1. Per-glyph rotation alone does not rotate the full line
+around its center. The v3 point entry below bends the outlines themselves.
 
 The supported Python authoring subset includes local assignment/augmented
 assignment, arithmetic `+ - * / // % **`, comparisons, `and/or/not`, conditional
@@ -97,6 +97,63 @@ Examples: [end-relative scatter](examples/kinetai-exit-scatter.py),
 v2 programs require the matching new native runtime (capability 262144).
 Older builds reject an unknown program version rather than flattening it.
 The font status reports faces actually used; fallback faces may differ across PCs.
+
+## Scripted outline deformation (program v3)
+
+The matching development runtime adds `deform` and axis transforms. This is a
+source feature awaiting release/physical acceptance; older binaries reject v3.
+Use the same source editor, MCP `compile_script` plus `edit_composition`, or CLI
+`kinetai script` command. Source and IR remain editable in the saved project.
+
+```python
+def animate(t, duration, i, n, seed):
+    phase = t * 0.65 + i * 0.55
+    return {'x': 80*cos(phase), 'y': 80*sin(phase),
+            'rotation': 12*sin(phase), 'scaleX': 1.2, 'shearX': 0.1}
+
+def deform(t, duration, i, n, seed, x, y):
+    return {'y': y + 0.12*sin(x*6 + t)}
+```
+
+`deform` maps the local outline of each shaped unit. Its `x/y` input and output
+are **em units** (1 = saved `fontSize` reference pixels), relative to the existing
+pivot: ordinary font shaping baseline, or imported Glyph design-cell center.
+Missing axes preserve their input coordinates, also in conditional branches.
+Either entry can be omitted. `animate` positions are still reference pixels.
+The source outline is immutable: seeking evaluates a fresh result from time, unit
+and seed, without accumulating changes from previous frames.
+
+`animate` additionally returns `scaleX`, `scaleY` (default 1), `shearX`, `shearY`
+(default 0). Point deformation runs first, then uniform scale times
+`[[scaleX,shearX],[shearY,scaleY]]`, then rotation and translation. Signed axis
+scales permit mirroring; singular axes draw nothing. Rotation is degrees, while
+`sin/cos` arguments are radians. All outputs use the same bounded AST subset.
+
+The shared C++ sampler subdivides each source line into 8 intervals and each
+cubic into 16 before deformation. Cairo and D2D draw these sampled contours,
+including fill, stroke, shadow and opacity. This approximation suits smooth
+bends/waves/twists; very high-frequency formulas need denser geometry than this
+fixed budget supports. It does not automatically match two different fonts or
+change contour topology. Crossfading fonts is not outline morphing.
+
+Additional limits are 131072 sampled points per frame, each deformed coordinate
+within 32 em and 16384 reference pixels, and each axis coefficient within +/-1000.
+Point and motion expressions share the existing frame/node limits. Domain,
+coordinate and budget errors fail the frame with `scriptError`; they do not
+silently drop deformation. Exact `{'x':x,'y':y}` bypasses sampling to preserve
+existing pixels. The frozen five-field C motion query accepts only v1/v2;
+use native rendering for v3 rather than a lossy motion projection.
+
+Try [twist + spiral](examples/kinetai-outline-spiral.py):
+
+```sh
+kachinco kinetai script text.ktproj --script docs/examples/kinetai-outline-spiral.py --output warped.ktproj
+kachinco kinetai frame warped.ktproj --time 1 --output warped.png
+kachinco kinetai export warped.ktproj --output warped-pair
+```
+
+Text document v1/v2 and host schema 8 are unchanged; program v3 requires native
+capability 2097152. See [ADR 0033](decisions/0033-kinetai-outline-scripts.md).
 
 ## RGB + mask interchange
 
