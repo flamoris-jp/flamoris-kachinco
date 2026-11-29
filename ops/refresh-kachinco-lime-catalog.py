@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit operator rollout for CLI 0.1.4; dry-run unless --apply is supplied.
+"""Explicit operator rollout for CLI 0.1.5; dry-run unless --apply is supplied.
 
 Run on the Hub's Docker host. Uses the installed Hub's own YAML/schema parser,
 changes only its kachinco-lime tool catalog, retains a backup and restarts Hub.
@@ -17,14 +17,14 @@ import tempfile
 import urllib.request
 import uuid
 
-URL = "https://github.com/flamoris-jp/flamoris-kachinco/releases/download/cli-v0.1.4/cli-tools.json"
+URL = "https://github.com/flamoris-jp/flamoris-kachinco/releases/download/cli-v0.1.5/cli-tools.json"
 LIMIT = 2 * 1024 * 1024
 CONTAINER = "flamoris-mcp-hub"
 PREPARE = r'''
 import hashlib,json,pathlib,sys,yaml
 from flamoris_mcp_hub.config import Catalog,UpstreamConfig,config_dir
 incoming=json.load(sys.stdin)
-if not isinstance(incoming,list) or len(incoming)!=19: raise ValueError('Expected CLI 0.1.4 catalog')
+if not isinstance(incoming,list) or len(incoming)!=19: raise ValueError('Expected CLI 0.1.5 catalog')
 names=[t['name'] for t in incoming]
 if len(set(names))!=len(names) or not {'mcp.context','edit_batch','author_script','text_outlines'}<=set(names):
     raise ValueError('Missing or duplicated required tools')

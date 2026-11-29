@@ -470,7 +470,7 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
   passing sandbox probe completes the whole editing workflow.
 
 - The shared authoring candidate also exposes native outline snapshots (capability
-  4194304); required native capability mask is 7471103. Keep Windows package
+  4194304); required native capability mask is 15859711, including embedded text registration (8388608). Keep Windows package
   identity and native contract expectations in sync.
 
 - Generic shared-script RGBA packs are data, validated through native RGBA decode

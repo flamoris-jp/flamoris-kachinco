@@ -71,6 +71,13 @@ script document. Native revision/identity/range validation remains authoritative
 Output paths must be new, publication is atomic, and loading/result extraction
 never runs the saved source. Re-run is explicit with retained inputs and seed.
 
+For a project with no KineticText asset, CLI 0.1.5 also exposes the ordinary native
+`RegisterKineticText` command in MCP `edit_batch`. Supply `mediaAssetId`, `name`
+and the generated composition as the `textComposition` JSON string. The native
+core derives duration and an embedded identity; no path is accepted or opened.
+Combine registration with CreateSequence/AddTrack/InsertClip in one guarded batch,
+then use preview_frame/export_begin normally. Generic RegisterMedia stays forbidden.
+
 MCP producers (companion, main editor and headless host) register `author_script`
 and `text_outlines`. `author_script` is a read-only authoring query; it returns the
 validated document and does not apply it. Persistent edits use the usual guarded

@@ -1,13 +1,14 @@
 # Explicit Kachinco LIME catalog rollout
 
-CLI 0.1.4 adds `author_script` and `text_outlines`. Updating a producer does not
+CLI 0.1.4 adds `author_script` and `text_outlines`; 0.1.5 adds RegisterKineticText
+to edit_batch so AI can create the first embedded text asset. Updating a producer does not
 edit a deployment-local Hub catalog. The 0.1.3 EditNote enum also changes the
 existing `edit_batch` schema. Updating just the two new names is insufficient
 when upgrading an older producer/catalog pair.
 
 `refresh-kachinco-lime-catalog.py` is an operator tool for the existing Hub Docker
 host. It requires Python 3, Docker access and the exact accepted release catalog
-SHA-256. It downloads only CLI 0.1.4's fixed public catalog URL, verifies the
+SHA-256. It downloads only CLI 0.1.5's fixed public catalog URL, verifies the
 caller-supplied digest, discovers the existing managed catalog bind mount from
 Docker and uses the installed Hub's own YAML/schema parser. It does not read an
 environment file or credential value.
