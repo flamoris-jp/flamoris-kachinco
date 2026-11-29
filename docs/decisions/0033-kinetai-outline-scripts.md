@@ -1,6 +1,8 @@
 # ADR 0033 — Scripted glyph outline deformation
 
-Status: implementation candidate, owner request 2026-11-29. Not a released feature.
+Status: partial implementation candidate, scope reconsidered after owner feedback
+on 2026-11-29. Not released and not sufficient acceptance of the owner's scripting
+request. See [scope correction](../kinetai-script-scope-correction.md).
 
 ## Requirement and boundary
 
