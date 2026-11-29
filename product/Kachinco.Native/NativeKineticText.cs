@@ -11,7 +11,7 @@ public sealed class NativeKineticDocument : IDisposable
     private readonly TextDocumentHandle handle;
     public NativeKineticDocument() {
         using var runtime = NativeRuntime.Create();
-        if ((runtime.GetInfo().Capabilities & 917504) != 917504) throw new InvalidOperationException("Matching KineticTypo/Glyph native runtime required.");
+        if ((runtime.GetInfo().Capabilities & 3014656) != 3014656) throw new InvalidOperationException("Matching KineticTypo/Glyph native runtime required.");
         NativeMediaProcess.Check(TextMethods.Create(out handle));
     }
     public JsonObject Request(JsonObject request)

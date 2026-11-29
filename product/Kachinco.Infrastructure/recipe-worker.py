@@ -98,6 +98,7 @@ def compile_kinetic(source):
 # Symbolic Python authoring. AST nodes are translated, never exec/eval'ed.
 class KineticScriptCompiler:
     outputs = {'x': 0, 'y': 0, 'scale': 1, 'rotation': 0, 'opacity': 1}
+    extended_outputs = {'scaleX': 1, 'scaleY': 1, 'shearX': 0, 'shearY': 0}
     contexts = ('t', 'duration', 'i', 'n', 'seed')
     functions = {'sin': 1, 'cos': 1, 'tan': 1, 'sqrt': 1, 'abs': 1,
                  'floor': 1, 'ceil': 1, 'min': 2, 'max': 2, 'pow': 2,
@@ -139,10 +140,12 @@ class KineticScriptCompiler:
                 self.globals[name] = value
             else:
                 raise ValueError('script requires animate(t, duration, i, n, seed); only functions and numeric constants at top level')
-        if not 1 <= len(self.defs) <= 16 or 'animate' not in self.defs:
-            raise ValueError('define animate(t, duration, i, n, seed); maximum 16 functions')
-        if tuple(x.arg for x in self.defs['animate'].args.args) != self.contexts:
+        if not 1 <= len(self.defs) <= 16 or not {'animate', 'deform'}.intersection(self.defs):
+            raise ValueError('define animate or deform; maximum 16 functions')
+        if 'animate' in self.defs and tuple(x.arg for x in self.defs['animate'].args.args) != self.contexts:
             raise ValueError('animate parameters must be t, duration, i, n, seed')
+        if 'deform' in self.defs and tuple(x.arg for x in self.defs['deform'].args.args) != self.contexts + ('x', 'y'):
+            raise ValueError('deform parameters must be t, duration, i, n, seed, x, y')
 
     @staticmethod
     def name(value):
@@ -212,7 +215,7 @@ class KineticScriptCompiler:
             result = {}
             for key, value in zip(node.keys, node.values):
                 if not isinstance(key, ast.Constant) or key.value not in self.outputs or key.value in result:
-                    raise ValueError('return only unique x/y/scale/rotation/opacity keys')
+                    raise ValueError('return only unique supported output keys')
                 result[key.value] = self.expr(value, env, stack)
             return self.bounded(result)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
@@ -241,7 +244,7 @@ class KineticScriptCompiler:
     def merge(self, condition, yes, no):
         if isinstance(yes, dict) and isinstance(no, dict):
             return self.bounded({key: self.op('select', condition,
-                yes.get(key, ['const', default]), no.get(key, ['const', default]))
+                yes.get(key, self.default(key, default)), no.get(key, self.default(key, default)))
                 for key, default in self.outputs.items() if key in yes or key in no})
         if isinstance(yes, dict) or isinstance(no, dict):
             raise ValueError('branches must return the same value type')
@@ -305,13 +308,28 @@ class KineticScriptCompiler:
                 raise ValueError('unsupported statement at line ' + str(getattr(stmt, 'lineno', '?')))
         raise ValueError('every function path must return a value')
 
-    def compile(self):
-        result = self.block(self.defs['animate'].body,
-            {**self.globals, **{name: ['var', name] for name in self.contexts}}, ('animate',))
+    def default(self, key, value):
+        return ['var', key] if self.point_mode else ['const', value]
+
+    def entry(self, name, contexts, outputs):
+        self.outputs = outputs
+        self.point_mode = name == 'deform'
+        result = self.block(self.defs[name].body,
+            {**self.globals, **{key: ['var', key] for key in contexts}}, (name,))
         if not isinstance(result, dict):
-            raise ValueError('animate must return a property dictionary')
+            raise ValueError(name + ' must return a property dictionary')
         self.bounded(result)
+        return result
+
+    def compile(self):
+        result = self.entry('animate', self.contexts, {**type(self).outputs, **self.extended_outputs}) if 'animate' in self.defs else {}
         program = {'version': 2, 'outputs': result}
+        if 'deform' in self.defs:
+            points = self.entry('deform', self.contexts + ('x', 'y'), {'x': 0, 'y': 0})
+            program['deform'] = {key: points.get(key, ['var', key]) for key in ('x', 'y')}
+            self.bounded({**result, **{'deform.' + k: v for k, v in program['deform'].items()}})
+        if 'deform' in program or any(key in self.extended_outputs for key in result):
+            program['version'] = 3
         if len(json.dumps(program)) > 65536:
             raise ValueError('compiled program size limit')
         return program

@@ -442,3 +442,16 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - EvaluatedFrame.EditNotes is an authoring projection only. Never include it in Captions or media pixels. Video, title/MCP capture and project-level SRT export exclude notes. Keep subtitle list/style scopes separate.
 - Required native capabilities are 1179647. Keep producer and Hub edit_batch AddTrack enum descriptors aligned. Existing projects without notes retain conditional v2–v8 encoding.
 - Run EditNoteTests, native editor contracts and Windows note/drag smoke; physical interaction is separate.
+
+## Scripted Kinetai outline authority (development candidate)
+
+- ADR 0033 adds nested program v3 (`deform` in em units, axis scale/shear).
+  Keep text document v1/v2 and conditional host schema 8 unchanged.
+- Restricted Python still compiles AST only; native immutable outlines, shared
+  sampler and evaluator supply both Cairo and D2D preview/export. No external
+  movie generator or per-frame Python execution substitutes for product behavior.
+- Point/motion share frame expression bounds, plus a frame-wide sampled-point
+  budget. Identity preserves old pixels; invalid domains/budgets fail visibly.
+- Required native capabilities are 3276799. Run compiler/native pixels, sanitizer
+  contracts, managed persistence and Windows WARP/build checks. Font topology
+  correspondence and physical acceptance remain separate from this point API.

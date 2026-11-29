@@ -76,6 +76,24 @@ int main(){
     vc["program"]["ops"].push_back({{"op","opacity"},{"value",0.5}});vs2=vector.dump();
     REQUIRE(kn_text_render(renderer,reinterpret_cast<const uint8_t*>(vs2.data()),static_cast<uint32_t>(vs2.size()),0,1280,720,again.data(),static_cast<uint32_t>(again.size()),&error)==KN_OK);
     uint8_t glyph_alpha=0;for(size_t i=3;i<again.size();i+=4)glyph_alpha=std::max(glyph_alpha,again[i]);REQUIRE(glyph_alpha>0&&glyph_alpha<=129);
+    // Program v3 renders ordinary outlines and Glyph through the same script.
+    const auto render_document=[&](const json& doc,int64_t tick,std::vector<uint8_t>& out){auto wire=doc.dump();return kn_text_render(renderer,reinterpret_cast<const uint8_t*>(wire.data()),static_cast<uint32_t>(wire.size()),tick,1280,720,out.data(),static_cast<uint32_t>(out.size()),&error);};
+    for(auto base:{d,vector}) {
+        auto& program=base["clips"][0]["program"];
+        program={{"version",2},{"outputs",json::object()}};
+        REQUIRE(render_document(base,0,pixels)==KN_OK);
+        program={{"version",3},{"outputs",json::object()},{"deform",{{"x",json::array({"var","x"})},{"y",json::array({"var","y"})}}}};
+        REQUIRE(render_document(base,0,again)==KN_OK&&pixels==again);
+        program["deform"]["x"]=json::array({"add",json::array({"var","x"}),json::array({"mul",json::array({"const",0.5}),json::array({"mul",json::array({"var","y"}),json::array({"var","y"})})})});
+        program["outputs"]["shearY"]=json::array({"mul",json::array({"const",0.2}),json::array({"var","t"})});
+        REQUIRE(render_document(base,35280000,again)==KN_OK&&pixels!=again);pixels=again;
+        REQUIRE(render_document(base,70560000,again)==KN_OK);
+        REQUIRE(render_document(base,35280000,again)==KN_OK&&pixels==again);
+        program["deform"]["y"]=json::array({"const",33});
+        REQUIRE(render_document(base,0,again)==KN_INVALID_ARGUMENT);
+        program.erase("deform");program["outputs"]["scaleX"]=json::array({"const",1001});
+        REQUIRE(render_document(base,0,again)==KN_INVALID_ARGUMENT);
+    }
     kn_text_renderer_destroy(renderer);
     kn_text_destroy(session);
 #ifndef _WIN32

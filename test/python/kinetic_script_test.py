@@ -51,6 +51,18 @@ def animate(t, duration, i, n, seed):
         self.assertIn('select', json.dumps(ir))
         self.assertEqual(ir, compile_source(script))
 
+    def test_deformer_context_defaults_and_version_selection(self):
+        ir = compile_source("def deform(t, duration, i, n, seed, x, y):\n    if t < 1: return {'y': y + x*x}\n    return {}")
+        self.assertEqual(3, ir['version'])
+        self.assertEqual({}, ir['outputs'])
+        self.assertEqual(['var', 'x'], ir['deform']['x'])
+        self.assertEqual(['var', 'y'], ir['deform']['y'][-1])
+        self.assertEqual(3, compile_source("def animate(t, duration, i, n, seed):\n    return {'scaleX': -1, 'shearY': sin(t)}")['version'])
+        for source in ["def deform(t, duration, i, n, seed):\n    return {}",
+                       "def deform(t, duration, i, n, seed, x, y):\n    return {'opacity': 1}",
+                       "def animate(t, duration, i, n, seed):\n    return {'x': x}"]:
+            compile_source(source, False)
+
     def test_language_and_expansion_boundaries(self):
         forbidden = ['import os', "__import__('os')", 'open("x")', 'shake(amplitude=1+2)',
             'def animate(t, duration, i, n, seed):\n    while True: pass',
@@ -82,6 +94,11 @@ class NativeTests(unittest.TestCase):
         cls.lib.kn_buffer_size.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
         cls.lib.kn_buffer_copy.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32]
         cls.lib.kn_buffer_destroy.argtypes = [ctypes.c_void_p]
+        cls.lib.kn_text_renderer_create.argtypes = [ctypes.c_int32, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_int32)]
+        cls.lib.kn_text_renderer_destroy.argtypes = [ctypes.c_void_p]
+        cls.lib.kn_text_render.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_int64,
+            ctypes.c_int32, ctypes.c_int32, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_int32)]
+
 
     def document(self, program):
         return {'version': 1, 'id': '11111111-1111-4111-8111-111111111111', 'width': 1280, 'height': 720,
@@ -151,8 +168,64 @@ def animate(t, duration, i, n, seed):
         finally:
             self.lib.kn_buffer_destroy(buffer)
 
+    def test_outline_pixels_identity_axes_seek_errors_and_glyphs(self):
+        renderer, error = ctypes.c_void_p(), ctypes.c_int32()
+        self.assertEqual(0, self.lib.kn_text_renderer_create(int(sys.platform == 'win32'), ctypes.byref(renderer), ctypes.byref(error)))
+        def render(doc, time=0, status=0):
+            data = json.dumps(doc).encode()
+            pixels = ctypes.create_string_buffer(320 * 180 * 4)
+            self.assertEqual(status, self.lib.kn_text_render(renderer, data, len(data), round(time*35280000),
+                320, 180, pixels, len(pixels), ctypes.byref(error)))
+            return pixels.raw
+        try:
+            doc = self.document({'version': 2, 'outputs': {}})
+            doc.update(width=320, height=180)
+            clip = doc['clips'][0]
+            clip.update(text='M', fontFamily='DejaVu Sans', x=80, y=70, strokeWidth=1)
+            baseline = render(doc)
+            self.assertTrue(any(baseline))
+            clip['program'] = compile_source("def deform(t, duration, i, n, seed, x, y):\n    return {'x': x, 'y': y}")
+            self.assertEqual(baseline, render(doc))
+            clip['program'] = compile_source("def animate(t, duration, i, n, seed):\n    return {'scaleX': 1.5, 'shearX': 0.4}")
+            self.assertNotEqual(baseline, render(doc))
+            clip['program'] = compile_source("def deform(t, duration, i, n, seed, x, y):\n    return {'y': y + 0.3*sin(x*5+t)}")
+            warped = render(doc, 1)
+            self.assertNotEqual(baseline, warped)
+            render(doc, 2)
+            self.assertEqual(warped, render(doc, 1))
+            self.assertNotEqual(warped, render(doc, 2))
+            # Real outlines from Glyph (including a cubic and closed contour).
+            doc['version'] = 2
+            clip['glyphs'] = {'version': 1, 'source': {'song':'test', 'style':'test', 'sha256':'0'*64, 'license':'Original test geometry'},
+                'units':[{'occurrenceId':'cue0001-char0001', 'variantId':'g'+'0'*24,
+                    'character':'M', 'line':1, 'column':1, 'advance':1000,
+                    'paths':[{'id':'stroke001', 'fill':[1,0,0,1], 'commands':[
+                        ['M',150,150], ['L',850,150], ['C',950,350,950,650,850,850], ['L',150,850], ['Z']]}]}]}
+            glyph = render(doc, 1)
+            render(doc, 2)
+            self.assertEqual(glyph, render(doc, 1))
+            for expr in ['1/t', '33', 'sqrt(-1)']:
+                clip['program'] = compile_source("def deform(t, duration, i, n, seed, x, y):\n    return {'x': " + expr + "}")
+                render(doc, status=1)
+            clip['program'] = compile_source("def animate(t, duration, i, n, seed):\n    return {'scaleX': 1001}")
+            render(doc, status=1)
+            # Resource bounds are frame-wide across repeated Glyph units.
+            clip['program'] = compile_source("def deform(t, duration, i, n, seed, x, y):\n    return {'x': x+0.01}")
+            clip['glyphs']['units'][0]['paths'][0]['commands'] = [['M',150,150]] + [['L',150+(k%3)*300,150+(k%2)*700] for k in range(400)] + [['Z']]
+            import copy
+            unit = clip['glyphs']['units'][0]
+            clip['text'] = 'M'*50
+            clip['glyphs']['units'] = []
+            for i in range(50):
+                other = copy.deepcopy(unit)
+                other.update(occurrenceId='cue0001-char%04d'%(i+1), column=i+1)
+                clip['glyphs']['units'].append(other)
+            render(doc, status=1)
+        finally:
+            self.lib.kn_text_renderer_destroy(renderer)
+
     def test_native_validation_and_history_are_authority(self):
-        ir = compile_source((ROOT / 'docs/examples/kinetai-wave.py').read_text())
+        ir = compile_source((ROOT / 'docs/examples/kinetai-outline-spiral.py').read_text())
         doc = self.document(ir)
         session = ctypes.c_void_p()
         self.assertEqual(0, self.lib.kn_text_create(ctypes.byref(session)))
@@ -168,7 +241,11 @@ def animate(t, duration, i, n, seed):
                         {'version': 2, 'outputs': {'x': ['add', ['const', 1]]}},
                         {'version': 2, 'outputs': {'bad': ['const', 1]}},
                         {'version': 2, 'outputs': {}, 'extra': 1},
-                        {'version': 2.5, 'outputs': {}}]:
+                        {'version': 2.5, 'outputs': {}},
+                        {'version': 2, 'outputs': {'scaleX': ['const', 1]}},
+                        {'version': 3, 'outputs': {'x': ['var', 'x']}},
+                        {'version': 3, 'outputs': {}, 'deform': {'x': ['var', 'x']}},
+                        {'version': 3, 'outputs': {}, 'deform': {'x': ['var', 'x'], 'y': ['var', 'wall_time']}}]:
                 doc['clips'][0]['program'] = bad
                 self.assertFalse(self.request(session, {'action': 'edit', 'expectedRevision': 3, 'document': doc})['success'])
             self.assertEqual(3, self.request(session, {'action': 'get'})['revision'])

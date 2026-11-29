@@ -108,11 +108,18 @@ public sealed class KineticTests
         Assert.IsTrue(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(actual.GetRawText())));
     }
     [TestMethod]
-    public async Task ProgrammableSourceAndIrSurviveHostUndoAndProjectReopen()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ProgrammableSourceAndIrSurviveHostUndoAndProjectReopen(bool deformation)
     {
-        var source = KineticProgramCompiler.ExitExample;
+        var source = deformation ? """
+            def animate(t, duration, i, n, seed):
+                return {'scaleX': 1.2, 'shearY': sin(t)}
+            def deform(t, duration, i, n, seed, x, y):
+                return {'y': y + 0.1*sin(x*6+t)}
+            """ : KineticProgramCompiler.ExitExample;
         var ir = await new KineticProgramCompiler().CompileAsync(source);
-        Assert.AreEqual(2, ir["version"]!.GetValue<int>());
+        Assert.AreEqual(deformation ? 3 : 2, ir["version"]!.GetValue<int>());
         var doc = KineticComposition.New(); doc["clips"]![0]!["source"] = source;
         doc["clips"]![0]!["program"] = ir; KineticComposition.Validate(doc);
         var asset = new MediaAsset(Guid.NewGuid(), "Scripted", "absent.ktproj", MediaKind.KineticText,

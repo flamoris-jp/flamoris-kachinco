@@ -1,5 +1,6 @@
 #include "kinetic_text.hpp"
 #include "kinetic_vectors.hpp"
+#include "kinetic_deformation.hpp"
 #include "kachinco_native.h"
 #include "buffer.hpp"
 #include <memory>
@@ -19,14 +20,55 @@
 #include <map>
 #include <set>
 #include <algorithm>
+#include <cmath>
 using Microsoft::WRL::ComPtr;
 namespace {
 void check(HRESULT hr) {if(FAILED(hr)) throw hr;}
 std::wstring wide(const std::string& s) {int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),static_cast<int>(s.size()),nullptr,0);if(n<=0)throw std::invalid_argument("UTF-8 text");std::wstring w(static_cast<size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),static_cast<int>(s.size()),w.data(),n);return w;}
 std::string utf8(const wchar_t* w) {int n=WideCharToMultiByte(CP_UTF8,0,w,-1,nullptr,0,nullptr,nullptr);if(n<=1)return "";std::string s(static_cast<size_t>(n),0);WideCharToMultiByte(CP_UTF8,0,w,-1,s.data(),n,nullptr,nullptr);s.pop_back();return s;}
-struct part {ComPtr<ID2D1PathGeometry> geometry;std::array<double,4> fill{1,1,1,1};};
+struct part {
+    ComPtr<ID2D1PathGeometry> geometry;std::array<double,4> fill{1,1,1,1};
+    std::vector<kn_text::vector_command> commands{};D2D1_FILL_MODE fill_mode=D2D1_FILL_MODE_WINDING;
+};
 struct shape {std::vector<part> parts;float x,y;uint32_t unit;};
 struct layout {std::vector<shape> shapes;std::vector<uint32_t> starts;std::set<std::string> faces;std::string warning;};
+class outline_sink final:public ID2D1SimplifiedGeometrySink {
+    ULONG refs=1;HRESULT failure=S_OK;
+    void append(kn_text::vector_command c) noexcept {try{if(SUCCEEDED(failure))commands.push_back(c);}catch(...){failure=E_OUTOFMEMORY;}}
+public:
+    std::vector<kn_text::vector_command> commands;D2D1_FILL_MODE fill_mode=D2D1_FILL_MODE_WINDING;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** p) override {if(!p)return E_POINTER;*p=nullptr;if(id==__uuidof(IUnknown)||id==__uuidof(ID2D1SimplifiedGeometrySink)){*p=static_cast<ID2D1SimplifiedGeometrySink*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
+    ULONG STDMETHODCALLTYPE AddRef() override {return ++refs;}
+    ULONG STDMETHODCALLTYPE Release() override {auto n=--refs;if(!n)delete this;return n;}
+    void STDMETHODCALLTYPE SetFillMode(D2D1_FILL_MODE mode) override {fill_mode=mode;}
+    void STDMETHODCALLTYPE SetSegmentFlags(D2D1_PATH_SEGMENT) override {}
+    void STDMETHODCALLTYPE BeginFigure(D2D1_POINT_2F p,D2D1_FIGURE_BEGIN) override {kn_text::vector_command c{};c.op='M';c.values[0]=p.x;c.values[1]=p.y;append(c);}
+    void STDMETHODCALLTYPE AddLines(const D2D1_POINT_2F* points,UINT32 count) override {for(UINT32 i=0;i<count;++i){kn_text::vector_command c{};c.op='L';c.values[0]=points[i].x;c.values[1]=points[i].y;append(c);}}
+    void STDMETHODCALLTYPE AddBeziers(const D2D1_BEZIER_SEGMENT* curves,UINT32 count) override {for(UINT32 i=0;i<count;++i){const auto& p=curves[i];kn_text::vector_command c{};c.op='C';c.values={p.point1.x,p.point1.y,p.point2.x,p.point2.y,p.point3.x,p.point3.y};append(c);}}
+    void STDMETHODCALLTYPE EndFigure(D2D1_FIGURE_END end) override {if(end==D2D1_FIGURE_END_CLOSED){kn_text::vector_command c{};c.op='Z';append(c);}}
+    HRESULT STDMETHODCALLTYPE Close() override {return failure;}
+};
+size_t capture_outlines(layout& result) {
+    size_t bytes=0;
+    for(auto& s:result.shapes)for(auto& p:s.parts) {
+        ComPtr<outline_sink> sink;sink.Attach(new outline_sink());
+        check(p.geometry->Simplify(D2D1_GEOMETRY_SIMPLIFICATION_OPTION_CUBICS_AND_LINES,nullptr,sink.Get()));
+        check(sink->Close());p.commands=std::move(sink->commands);p.fill_mode=sink->fill_mode;
+        bytes+=p.commands.capacity()*sizeof(kn_text::vector_command)*2;
+    }
+    return bytes;
+}
+ComPtr<ID2D1PathGeometry> path_geometry(ID2D1Factory1* factory,const std::vector<kn_text::vector_command>& commands,D2D1_FILL_MODE mode) {
+    ComPtr<ID2D1PathGeometry> geometry;ComPtr<ID2D1GeometrySink> sink;check(factory->CreatePathGeometry(&geometry));check(geometry->Open(&sink));sink->SetFillMode(mode);
+    bool open=false;
+    for(const auto& c:commands){const auto& v=c.values;
+        if(c.op=='M'){if(open)sink->EndFigure(D2D1_FIGURE_END_OPEN);sink->BeginFigure(D2D1::Point2F(static_cast<float>(v[0]),static_cast<float>(v[1])),D2D1_FIGURE_BEGIN_FILLED);open=true;}
+        else if(c.op=='L')sink->AddLine(D2D1::Point2F(static_cast<float>(v[0]),static_cast<float>(v[1])));
+        else if(c.op=='C')sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(static_cast<float>(v[0]),static_cast<float>(v[1])),D2D1::Point2F(static_cast<float>(v[2]),static_cast<float>(v[3])),D2D1::Point2F(static_cast<float>(v[4]),static_cast<float>(v[5]))));
+        else {sink->EndFigure(D2D1_FIGURE_END_CLOSED);open=false;}}
+    if(open)sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    check(sink->Close());return geometry;
+}
 class collector final:public IDWriteTextRenderer {
     ULONG refs=1;ID2D1Factory1* factory;IDWriteFactory* write;layout& out;
 public:
@@ -81,6 +123,13 @@ struct kn_text_renderer {
         check(device->CreateTexture2D(&desc,nullptr,&target));ComPtr<IDXGISurface> surface;check(target.As(&surface));auto properties=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET|D2D1_BITMAP_OPTIONS_CANNOT_DRAW,D2D1::PixelFormat(desc.Format,D2D1_ALPHA_MODE_PREMULTIPLIED));check(draw->CreateBitmapFromDxgiSurface(surface.Get(),&properties,&bitmap));draw->SetTarget(bitmap.Get());
         desc.Usage=D3D11_USAGE_STAGING;desc.BindFlags=0;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;check(device->CreateTexture2D(&desc,nullptr,&readback));width=w;height=h;
     }
+    layout& cache_layout(const std::string& key,layout result,size_t estimate) {
+        estimate+=capture_outlines(result);
+        if(estimate>32*1024*1024)throw std::invalid_argument("Kinetai layout exceeds 32 MiB");
+        if(layouts.size()>=128||cached_shapes+result.shapes.size()>16384||cached_bytes+estimate>32*1024*1024){layouts.clear();cached_shapes=0;cached_bytes=0;}
+        cached_shapes+=result.shapes.size();cached_bytes+=estimate;
+        return layouts.emplace(key,std::move(result)).first->second;
+    }
     layout& get_layout(const kn_text::json& clip,int w,int h) {
         auto key=kn_text::json::array({clip.at("text"),clip.at("fontFamily"),clip.at("fontSize"),w,h,clip.contains("glyphs")?clip.at("glyphs"):kn_text::json(nullptr)}).dump();auto it=layouts.find(key);if(it!=layouts.end())return it->second;
         size_t estimate=key.size();if(clip.contains("glyphs"))for(const auto& u:clip.at("glyphs").at("units"))for(const auto& p:u.at("paths"))estimate+=p.at("commands").size()*64;
@@ -103,13 +152,13 @@ struct kn_text_renderer {
                 }
                 result.shapes.push_back(std::move(glyph));
             }
-            cached_shapes+=result.shapes.size();cached_bytes+=estimate;return layouts.emplace(key,std::move(result)).first->second;
+            return cache_layout(key,std::move(result),estimate);
         }
         ComPtr<IDWriteTextFormat> format;auto font=wide(clip.at("fontFamily").get<std::string>()),text=wide(clip.at("text").get<std::string>());check(write->CreateTextFormat(font.c_str(),nullptr,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,clip.at("fontSize").get<float>(),L"ja-JP",&format));
         ComPtr<IDWriteTextLayout> text_layout;check(write->CreateTextLayout(text.c_str(),static_cast<UINT32>(text.size()),format.Get(),static_cast<float>(w),static_cast<float>(h),&text_layout));
         layout result;ComPtr<IDWriteFontCollection> fonts;check(write->GetSystemFontCollection(&fonts));UINT32 font_index=0;BOOL exists=FALSE;check(fonts->FindFamilyName(font.c_str(),&font_index,&exists));if(!exists)result.warning="Requested font missing: "+clip.at("fontFamily").get<std::string>();
         UINT32 count=0;text_layout->GetClusterMetrics(nullptr,0,&count);std::vector<DWRITE_CLUSTER_METRICS> metrics(count);check(text_layout->GetClusterMetrics(metrics.data(),count,&count));uint32_t source=0;for(auto metric:metrics){result.starts.push_back(source);source+=metric.length;}
-        ComPtr<collector> collect;collect.Attach(new collector(factory.Get(),write.Get(),result));check(text_layout->Draw(nullptr,collect.Get(),0,0));cached_shapes+=result.shapes.size();cached_bytes+=estimate;auto inserted=layouts.emplace(key,std::move(result));return inserted.first->second;
+        ComPtr<collector> collect;collect.Attach(new collector(factory.Get(),write.Get(),result));check(text_layout->Draw(nullptr,collect.Get(),0,0));return cache_layout(key,std::move(result),estimate);
     }
 };
 int32_t KN_CALL kn_text_renderer_create(int32_t warp,kn_text_renderer** out,int32_t* error) noexcept {
@@ -123,24 +172,27 @@ int32_t KN_CALL kn_text_render(kn_text_renderer* r,const uint8_t* data,uint32_t 
         std::lock_guard<std::mutex> lock(r->gate);std::string source(reinterpret_cast<const char*>(data),size);if(source!=r->cached_source){auto next=kn_editor::parse(source);kn_text::validate(next);r->document=std::move(next);r->cached_source=std::move(source);}const auto& d=r->document;r->resize(width,height);r->last_error.clear();r->faces.clear();r->warnings.clear();r->draw->BeginDraw();r->draw->SetTransform(D2D1::Matrix3x2F::Identity());r->draw->Clear(D2D1::ColorF(0,0,0,0));
         try {
             const float sx=static_cast<float>(width)/d.at("width").get<float>(),sy=static_cast<float>(height)/d.at("height").get<float>();
-            size_t expression_budget=2000000;
+            size_t expression_budget=2000000,point_budget=131072;
             for(const auto& clip:d.at("clips")) {
                 auto start=std::stoll(clip.at("startTicks").get<std::string>()),duration=std::stoll(clip.at("durationTicks").get<std::string>());
                 if(tick<start||tick-start>=duration)continue;
                 auto& layout=r->get_layout(clip,d.at("width").get<int>(),d.at("height").get<int>());r->faces.insert(layout.faces.begin(),layout.faces.end());if(!layout.warning.empty())r->warnings.insert(layout.warning);
                 for(const auto& glyph:layout.shapes) {
-                    auto m=kn_text::evaluate(clip,tick,glyph.unit,static_cast<uint32_t>(layout.starts.size()),&expression_budget);if(m.opacity<=0||m.scale==0)continue;
+                    auto m=kn_text::evaluate(clip,tick,glyph.unit,static_cast<uint32_t>(layout.starts.size()),&expression_budget);if(m.opacity<=0||m.scale==0||std::abs(m.scale_x*m.scale_y-m.shear_x*m.shear_y)<1e-12)continue;
+                    std::vector<ComPtr<ID2D1PathGeometry>> paths;paths.reserve(glyph.parts.size());
+                    for(const auto& p:glyph.parts)paths.push_back(kn_text::has_deformation(clip)?path_geometry(r->factory.Get(),kn_text::deform_outline(p.commands,clip,tick,glyph.unit,static_cast<uint32_t>(layout.starts.size()),expression_budget,point_budget),p.fill_mode):p.geometry);
                     r->draw->SetTransform(D2D1::Matrix3x2F::Identity());
                     const bool group_opacity=m.opacity<1;
                     if(group_opacity){auto parameters=D2D1::LayerParameters1();parameters.opacity=static_cast<float>(m.opacity);r->draw->PushLayer(parameters,nullptr);}
-                    auto matrix=D2D1::Matrix3x2F::Scale(static_cast<float>(m.scale),static_cast<float>(m.scale))*D2D1::Matrix3x2F::Rotation(static_cast<float>(m.rotation))*D2D1::Matrix3x2F::Translation(glyph.x+clip.at("x").get<float>()+static_cast<float>(m.x),glyph.y+clip.at("y").get<float>()+static_cast<float>(m.y));
+                    auto matrix=D2D1::Matrix3x2F(static_cast<float>(m.scale*m.scale_x),static_cast<float>(m.scale*m.shear_y),static_cast<float>(m.scale*m.shear_x),static_cast<float>(m.scale*m.scale_y),0,0)*D2D1::Matrix3x2F::Rotation(static_cast<float>(m.rotation))*D2D1::Matrix3x2F::Translation(glyph.x+clip.at("x").get<float>()+static_cast<float>(m.x),glyph.y+clip.at("y").get<float>()+static_cast<float>(m.y));
                     const auto color=[&](const kn_text::json& c){return D2D1::ColorF(c[0].get<float>(),c[1].get<float>(),c[2].get<float>(),c[3].get<float>());};
-                    auto shadow=clip.at("shadowColor");if(shadow[3].get<double>()>0){auto sm=matrix*D2D1::Matrix3x2F::Translation(clip.at("shadowX").get<float>(),clip.at("shadowY").get<float>())*D2D1::Matrix3x2F::Scale(sx,sy);r->draw->SetTransform(sm);r->brush->SetColor(color(shadow));for(const auto& p:glyph.parts)r->draw->FillGeometry(p.geometry.Get(),r->brush.Get());}
+                    auto shadow=clip.at("shadowColor");if(shadow[3].get<double>()>0){auto sm=matrix*D2D1::Matrix3x2F::Translation(clip.at("shadowX").get<float>(),clip.at("shadowY").get<float>())*D2D1::Matrix3x2F::Scale(sx,sy);r->draw->SetTransform(sm);r->brush->SetColor(color(shadow));for(const auto& path:paths)r->draw->FillGeometry(path.Get(),r->brush.Get());}
                     r->draw->SetTransform(matrix*D2D1::Matrix3x2F::Scale(sx,sy));float stroke=clip.at("strokeWidth").get<float>();
-                    for(const auto& p:glyph.parts) {
-                        if(stroke>0){r->brush->SetColor(color(clip.at("strokeColor")));r->draw->DrawGeometry(p.geometry.Get(),r->brush.Get(),stroke*2);}
+                    for(size_t index=0;index<glyph.parts.size();++index) {
+                        const auto& p=glyph.parts[index];const auto& path=paths[index];
+                        if(stroke>0){r->brush->SetColor(color(clip.at("strokeColor")));r->draw->DrawGeometry(path.Get(),r->brush.Get(),stroke*2);}
                         auto tint=color(clip.at("color"));tint.r*=static_cast<float>(p.fill[0]);tint.g*=static_cast<float>(p.fill[1]);tint.b*=static_cast<float>(p.fill[2]);tint.a*=static_cast<float>(p.fill[3]);
-                        r->brush->SetColor(tint);r->draw->FillGeometry(p.geometry.Get(),r->brush.Get());
+                        r->brush->SetColor(tint);r->draw->FillGeometry(path.Get(),r->brush.Get());
                     }
                     if(group_opacity)r->draw->PopLayer();
                 }

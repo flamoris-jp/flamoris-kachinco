@@ -40,6 +40,7 @@ extern "C" {
 #define KN_CAP_KINETIC_PROGRAM_V2 UINT64_C(262144)
 #define KN_CAP_KINETIC_GLYPHS UINT64_C(524288)
 #define KN_CAP_EDIT_NOTES UINT64_C(1048576)
+#define KN_CAP_KINETIC_DEFORMATION UINT64_C(2097152)
 #define KN_TICKS_PER_SECOND INT64_C(35280000)
 #define KN_OK INT32_C(0)
 #define KN_INVALID_ARGUMENT INT32_C(1)
@@ -222,6 +223,7 @@ KN_API void KN_CALL kn_text_destroy(kn_text_session* session) KN_NOEXCEPT;
 KN_API int32_t KN_CALL kn_text_request(kn_text_session* session,const uint8_t* data,uint32_t size,kn_buffer** output) KN_NOEXCEPT;
 KN_API int32_t KN_CALL kn_text_evaluate(const uint8_t* data,uint32_t size,int64_t tick,uint32_t unit,kn_text_motion* output) KN_NOEXCEPT;
 /* Optional v2 expression evaluation; shaping count comes from the renderer. */
+/* Frozen five-field motion query: v1/v2 only; v3 requires the full renderer. */
 KN_API int32_t KN_CALL kn_text_evaluate_unit(const uint8_t* data, uint32_t size, int64_t tick,
     uint32_t unit, uint32_t count, kn_text_motion* output) KN_NOEXCEPT;
 /* Premultiplied BGRA -> straight RGBA + associated RGB + full-range RGB gray mask. */
