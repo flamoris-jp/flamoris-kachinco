@@ -472,3 +472,9 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - The shared authoring candidate also exposes native outline snapshots (capability
   4194304); required native capability mask is 7471103. Keep Windows package
   identity and native contract expectations in sync.
+
+- Generic shared-script RGBA packs are data, validated through native RGBA decode
+  and materialized as normal Image clips/projects with source/input sidecars.
+  Use the same compositor/export; never add a second font/video renderer. Frame
+  publication uses a new staging folder and rejects malformed/oversized data
+  before encoding. Streaming and existing-clip media replacement are separate.

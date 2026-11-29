@@ -43,8 +43,10 @@ existing project/media bytes. Existing identity/history rules remain native.
 Initial destination adapters target existing editable native data: full Kinetai
 compositions (arbitrary authored Glyph paths and sampled geometry/motion), Effect
 Library curve definitions and native transition/property edit batches. Image
-buffer processing uses the same runner/data protocol; pixel adapters must not be
-reported as integrated until their frame/host/export path has been implemented.
+buffer processing uses the same runner/data protocol: generic RGBA frame packs
+are natively validated and materialized as normal Image assets/clips, with source
+and inputs saved alongside. Bounded batches are implemented; long streaming and
+automatic replacement of existing clips are not claimed.
 The common runner itself does not whitelist a small catalog of named effects.
 
 ## Acceptance

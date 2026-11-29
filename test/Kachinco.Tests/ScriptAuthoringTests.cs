@@ -2,9 +2,11 @@ using System.Text.Json.Nodes;
 using Kachinco.Core;
 using Kachinco.Infrastructure;
 using Kachinco.Native;
+using Flamoris.Mcp.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Kachinco.Tests;
 [TestClass]
+[DoNotParallelize]
 public sealed class ScriptAuthoringTests
 {
     private static ScriptAuthoring Runner()
@@ -12,6 +14,22 @@ public sealed class ScriptAuthoringTests
         string? root = Environment.GetEnvironmentVariable("KACHINCO_SCRIPT_TEST_RUNTIME");
         if (root is null) Assert.Inconclusive("Pinned WASI runtime is not installed for integration tests.");
         return new(root!);
+    }
+    [TestMethod]
+    public async Task McpAuthoringAndOutlineQueriesShareTheVisibleReadOnlyBoundary()
+    {
+        string? root=Environment.GetEnvironmentVariable("KACHINCO_SCRIPT_TEST_RUNTIME");
+        if(root is null)Assert.Inconclusive("Pinned runtime not installed.");
+        using var h=new McpCoreHarness(additional:[ScriptAuthoringMcpTools.Create(root),ScriptAuthoringMcpTools.CreateOutlines()]);
+        using var grant=await h.Boundary.EnableAsync(McpPermission.ReadOnly);
+        var before=h.Fixture.Session.GetProject();
+        var output=await h.Call(grant,"author_script",new { domain="data",source="def build(inputs):\n    return {'value':sum(range(200))}",inputs=new {} });
+        Assert.IsFalse(output.IsError,output.Error);
+        Assert.AreEqual(19900,output.Value!.Value.GetProperty("result").GetProperty("value").GetInt32());
+        var doc=KineticComposition.New();doc["clips"]![0]!["text"]="a";
+        var outlines=await h.Call(grant,"text_outlines",new { compositionJson=doc.ToJsonString() });
+        Assert.IsFalse(outlines.IsError,outlines.Error);
+        Assert.AreEqual(before,h.Fixture.Session.GetProject());
     }
     [TestMethod]
     public async Task CollectionsLoopsHelpersAndRepeatableGuestTimeAndRandomWork()
@@ -64,7 +82,14 @@ public sealed class ScriptAuthoringTests
             "def build(inputs):\n    import os\n    while True: os.write(1,b'x'*1048576)" })
             await Assert.ThrowsExactlyAsync<InvalidDataException>(() => runner.RunAsync("data", source, input));
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => runner.RunAsync("data", "def build(inputs):\n    while True: pass", input, token:cancel.Token));
+        var running=runner.RunAsync("data", "def build(inputs):\n    while True: pass", input, token:cancel.Token);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(()=>runner.RunAsync("data","def build(inputs): return 1",input));
+        await Assert.ThrowsAsync<OperationCanceledException>(()=>running);
+        string? root=Environment.GetEnvironmentVariable("KACHINCO_SCRIPT_TEST_RUNTIME");
+        var bounded=new ScriptAuthoring(root!,fuelLimit:2_000_000_000);
+        var exhausted=await Assert.ThrowsExactlyAsync<InvalidDataException>(()=>bounded.RunAsync("data",
+            "def build(inputs):\n    import os\n    os.write(2,b'entered-loop')\n    while True: pass",input));
+        StringAssert.Contains(exhausted.Message,"entered-loop");
     }
     [TestMethod]
     public async Task KinetaiAndEffectAndTransitionUseOneRunnerAndNativeHistory()
@@ -103,6 +128,31 @@ public sealed class ScriptAuthoringTests
         var saved = ProjectJson.Serialize(fixture.Project); Assert.IsTrue(saved.Success);
         var reopened = ProjectJson.Deserialize(saved.Value!); Assert.IsTrue(reopened.Success);
         Assert.IsTrue(fixture.Session.Undo().Success); Assert.IsTrue(fixture.Session.Redo().Success);
+    }
+    [TestMethod]
+    public async Task PixelDataUsesTheSameRunnerAndMaterializesNativeImageClipsAtomically()
+    {
+        const string source = """
+            import base64
+            def build(inputs):
+                raw=bytearray([255,0,0,255]*256)
+                return {'format':'kachinco-script-frames','version':1,'width':16,'height':16,
+                    'fpsNumerator':30,'fpsDenominator':1,'frames':[{'rgba':base64.b64encode(raw).decode()}]}
+            """;
+        var runner=Runner();var d=await runner.RunAsync("transition",source,new JsonObject());
+        string root=Path.Combine(Path.GetTempPath(),"script-pixels-"+Guid.NewGuid());
+        try
+        {
+            await ScriptFramePack.MaterializeAsync(d,root,new Kachinco.Cli.FfmpegImageEncoder());
+            var loaded=ProjectJson.Deserialize(await File.ReadAllTextAsync(Path.Combine(root,"frames.fkproj")));
+            Assert.IsTrue(loaded.Success);Assert.AreEqual(MediaKind.Image,loaded.Value!.Assets[0].Kind);
+            Assert.IsTrue(File.Exists(Path.Combine(root,loaded.Value.Assets[0].SourcePath)));
+            Assert.IsTrue(File.Exists(Path.Combine(root,"authoring.script.json")));
+            await Assert.ThrowsExactlyAsync<IOException>(()=>ScriptFramePack.MaterializeAsync(d,root,new Kachinco.Cli.FfmpegImageEncoder()));
+            var invalid=d.DeepClone().AsObject();invalid["result"]!["frames"]![0]!["rgba"]="invalid";
+            Assert.ThrowsExactly<InvalidDataException>(()=>ScriptAuthoring.Open(invalid.ToJsonString()));
+        }
+        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
     }
     [TestMethod]
     public void LoadingDoesNotExecuteAndMalformedDomainResultsAreRejected()

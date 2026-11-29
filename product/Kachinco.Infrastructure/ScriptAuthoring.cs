@@ -9,20 +9,29 @@ using Kachinco.Core;
 namespace Kachinco.Infrastructure;
 
 /// <summary>Data authoring only. All destinations share this supervised WASI runner.</summary>
-public sealed class ScriptAuthoring(string runtimeDirectory, string? hostPython = null)
+public sealed class ScriptAuthoring(string runtimeDirectory, string? hostPython = null, ulong fuelLimit = 20_000_000_000)
 {
     public static string DefaultRuntimeDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
         Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) == "kinetai" ? ".." : ".", "script-runtime"));
-    public const int MaximumBytes = 16 * 1024 * 1024;
+    public const int MaximumBytes = 64 * 1024 * 1024;
     private static readonly HashSet<string> Domains = ["kinetai", "effect", "transition", "data"];
 
+    private static readonly SemaphoreSlim Admission = new(1, 1);
     public async Task<JsonObject> RunAsync(string domain, string source, JsonNode inputs, uint seed = 1,
         CancellationToken token = default)
     {
+        if (!await Admission.WaitAsync(0, token)) throw new InvalidDataException("SCRIPT_BUSY");
+        try { return await RunCoreAsync(domain, source, inputs, seed, token); }
+        finally { Admission.Release(); }
+    }
+    private async Task<JsonObject> RunCoreAsync(string domain, string source, JsonNode inputs, uint seed = 1,
+        CancellationToken token = default)
+    {
+        if (fuelLimit < 1 || fuelLimit > 20_000_000_000) throw new InvalidDataException("SCRIPT_FUEL_LIMIT");
         if (!Domains.Contains(domain) || string.IsNullOrWhiteSpace(source) || Encoding.UTF8.GetByteCount(source) > 65536)
             throw new InvalidDataException("SCRIPT_REQUEST: domain/source limit.");
         // Freeze caller inputs before starting asynchronous work.
-        var request = new JsonObject { ["source"] = source, ["inputs"] = inputs.DeepClone(), ["seed"] = seed };
+        var request = new JsonObject { ["source"] = source, ["inputs"] = inputs.DeepClone(), ["seed"] = seed, ["fuel"] = fuelLimit };
         string wire = request.ToJsonString();
         if (Encoding.UTF8.GetByteCount(wire) > MaximumBytes) throw new InvalidDataException("SCRIPT_INPUT_LIMIT");
         string runtime = Path.GetFullPath(runtimeDirectory); VerifyRuntime(runtime);
@@ -150,6 +159,7 @@ public static class ScriptAuthoringAdapters
     public static void Validate(string domain, JsonNode result)
     {
         if (domain == "kinetai") { KineticComposition.Validate(result.AsObject()); return; }
+        if (domain is "effect" or "transition" && ScriptFramePack.IsPack(result)) { _ = ScriptFramePack.Validate(result); return; }
         if (domain == "effect") { _ = Effect(result); return; }
         if (domain == "transition")
         {
@@ -169,6 +179,7 @@ public static class ScriptAuthoringAdapters
     public static Result<EditBatch> Plan(ProjectSnapshot snapshot, Guid sequenceId, Guid outgoing, Guid? incoming, JsonObject script)
     {
         var d = ScriptAuthoring.Open(script.ToJsonString());
+        if (ScriptFramePack.IsPack(d["result"]!)) return Result<EditBatch>.Fail(Diagnostic.Error("SCRIPT_FRAME_MATERIALIZE", "Materialize the frame pack to a native project before placing its generated media."));
         if (d["domain"]!.GetValue<string>() == "effect") return EffectComposition.Plan(snapshot, sequenceId, outgoing, Effect(d["result"]!));
         if (d["domain"]!.GetValue<string>() != "transition" || incoming is null || incoming == outgoing)
             return Result<EditBatch>.Fail(Diagnostic.Error("SCRIPT_TARGET", "Choose two distinct visual clips for the transition."));

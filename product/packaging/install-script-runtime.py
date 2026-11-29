@@ -11,11 +11,31 @@ import io
 
 if platform.machine().lower() not in ('amd64', 'x86_64') or sys.platform not in ('linux','win32'):
     raise SystemExit('script runtime currently packages Windows/Linux x64 only')
-root = Path(sys.argv[1]).resolve()
+verify = sys.argv[1] == '--verify'
+root = Path(sys.argv[2] if verify else sys.argv[1]).resolve()
+lock_index = 3 if verify else 2
+lock_path = Path(sys.argv[lock_index]) if len(sys.argv)>lock_index else Path(__file__).resolve().parents[1] / 'Kachinco.Infrastructure/Scripting/runtime-lock.json'
+lock = json.loads(lock_path.read_text())
+if verify:
+    manifest = json.loads((root/'runtime-manifest.json').read_text())
+    files = manifest['files']
+    inventory = ''.join(k+'\0'+files[k]+'\n' for k in sorted(files))
+    platform_key = 'win-x64' if sys.platform == 'win32' else 'linux-x64'
+    if hashlib.sha256(inventory.encode()).hexdigest() != lock['treeSha256'][platform_key]:
+        raise SystemExit('runtime inventory does not match pinned release')
+    paths = []
+    actual_files = {}
+    for p in sorted(root.rglob('*')):
+        if p.is_symlink(): raise SystemExit('runtime links forbidden')
+        relative = str(p.relative_to(root)).replace('\\','/')
+        paths.append(relative)
+        if p.is_file() and relative != 'runtime-manifest.json':
+            actual_files[relative] = hashlib.sha256(p.read_bytes()).hexdigest()
+    if actual_files != files: raise SystemExit('runtime file integrity mismatch')
+    print(json.dumps({'paths': paths, 'verified': True}))
+    raise SystemExit(0)
 if root.exists():
     raise SystemExit('destination must be new')
-lock_path = Path(sys.argv[2]) if len(sys.argv)>2 else Path(__file__).resolve().parents[1] / 'Kachinco.Infrastructure/Scripting/runtime-lock.json'
-lock = json.loads(lock_path.read_text())
 root.mkdir(parents=True)
 try:
     host = next(x for x in lock['host'] if ('win_amd64' if sys.platform == 'win32' else 'manylinux1_x86_64') in x['file'])

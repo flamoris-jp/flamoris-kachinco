@@ -9,7 +9,7 @@ function Assert-PortableContent {
         }
         if ($relative -match '(?i)(^|/)(src|test|tests|staging|history|experiments|obj|bin|\.git|\.github|node_modules|__pycache__)(/|$)') {
             # FFmpeg's bin directory is an intentional runtime location.
-            if ($relative -notmatch '^ffmpeg/bin(/|$)') { throw "Development content packaged: $relative" }
+            if ($relative -notmatch '^ffmpeg/bin(/|$)' -and $relative -cnotin $AllowedSourcePaths) { throw "Development content packaged: $relative" }
         }
         if ($item.PSIsContainer) { continue }
         if ($relative -match '(?i)\.(cs|csproj|sln|slnx|cpp|cc|c|h|hpp|py|pyc|pdb|mjs|cjs|js|asar|ps1|sh|lib|obj|vcxproj)$' -and

@@ -20,10 +20,12 @@ The script has no native project/session, host filesystem path or service token.
   both clips receive one atomic native command batch, sharing Undo/Redo.
 - `data`: author numeric/JSON data for further operations; no project mutation.
 
-The effect/transition adapters currently expose existing property curves, not
-arbitrary per-pixel/mask processing. The shared runner can compute such data but
-its image-buffer streaming/import adapter is a separate unimplemented delivery.
-No hidden external movie renderer is used to substitute for that missing adapter.
+The effect/transition adapters accept either existing property curves or a generic
+`kachinco-script-frames` pixel pack. Python may compute arbitrary RGBA/mask data
+with bytearrays, arrays and loops. Pixel packs are validated by native RGBA decode
+and materialized as ordinary Image assets/clips in a native project. Their saved
+source/inputs accompany that project. Streaming large batches is not implemented;
+current bounded batches are materialized before native preview/export.
 There is not yet a common graphical script-editor panel in the main application;
 CLI and registered MCP queries provide the entry points described here.
 
@@ -75,6 +77,33 @@ validated document and does not apply it. Persistent edits use the usual guarded
 native commands. Runtime paths are operator configuration, not MCP parameters.
 Live Hub/installed producer acceptance remains separate from source registration.
 
+## Pixel processing
+
+The same `effect`/`transition` runner accepts `{format:"kachinco-script-frames",
+version:1,width,height,fpsNumerator,fpsDenominator,frames:[{rgba:"BASE64"},...]}`.
+RGBA is 8-bit straight-alpha SDR, row-major; each frame must contain exactly
+width*height*4 bytes. Unknown fields, invalid clocks/dimensions/base64 and partial
+frames fail before any files/project are published.
+
+```sh
+kachinco script snapshot first.fkproj --time 1 --output first.json
+kachinco script snapshot second.fkproj --time 1 --output second.json
+# Prepare inputs.json with {"a": firstSnapshot, "b": secondSnapshot}.
+kachinco script run --kind transition --source wipe-pixels.py --inputs inputs.json --output wipe.script.json
+kachinco script materialize wipe.script.json --output wipe-project
+kachinco export wipe-project/frames.fkproj --encoder cpu --output wipe.mp4
+```
+
+Snapshots use the existing native quarter-resolution preview. Source IDs/tick and
+RGBA data are explicit inputs; no host file paths are passed into the guest.
+[Pixel wipe](examples/shared-script/wipe-pixels.py) and
+[pixel effect](examples/shared-script/effect-pixels.py) are ordinary Python data
+programs, not dedicated native effect implementations. `materialize` publishes a
+new folder atomically containing PNG assets, `frames.fkproj` and
+`authoring.script.json`. Normal media/project operations place its output in a
+larger edit. Existing clips are not overwritten implicitly. Full-song streaming
+and direct existing-clip replacement are separate future delivery, not claimed.
+
 ## Isolation and limits
 
 CPython executes only inside Wasmtime's WebAssembly capability sandbox. The host
@@ -90,10 +119,10 @@ occurs only during operator/package setup, never in response to script contents.
 Upstream CPython and Wasmtime licenses remain in the installed runtime tree.
 
 The guest has 256 MiB linear memory, bounded table/instance counts, 20 billion
-fuel units, 16 MiB stdout and 32 KiB stderr. The parent applies a 30-second wall
+fuel units, 64 MiB stdout and 32 KiB stderr. The parent applies a 30-second wall
 limit and bounded pipe reads; Windows uses a 1 GiB process Job limit, Linux host
 CPU/core/file limits apply. Source is at most 64 KiB and script documents/inputs/
-results at most 16 MiB. These are actual execution/data budgets, not a 64-loop
+results at most 64 MiB. These are actual execution/data budgets, not a 64-loop
 unrolling ceiling. Existing destination-native size/geometry limits also apply.
 
 Partial/invalid output, timeout, cancellation or runtime failure publishes nothing.

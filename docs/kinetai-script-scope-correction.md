@@ -1,8 +1,10 @@
 # Kinetai scripting: owner intent and scope correction
 
 2026-11-29 JST. Owner feedback after PR #133's demonstration.
-Status: requirements correction and design direction; the data-editing API below
-is not implemented. The tested v3 point deformer remains a partial foundation.
+Status: requirements correction recorded before the shared implementation.
+[ADR 0034](decisions/0034-shared-script-authoring.md) and the
+[shared authoring guide](shared-script-authoring.md) now describe its development
+implementation. The v3 point deformer remains only one partial foundation.
 
 ## Problem
 

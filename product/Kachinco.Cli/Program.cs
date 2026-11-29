@@ -51,6 +51,8 @@ public static class Program
                 kinetai add movie.fkproj --composition text.ktproj --output edited.fkproj [--time 0 --sequence UUID]
                 script run --kind kinetai|effect|transition|data --source script.py --inputs inputs.json --output script.json [--runtime folder --seed 1]
                 script outlines text.ktproj --output outlines.json [--clip 0]
+                script snapshot movie.fkproj --time 1 --output frame-input.json [--sequence UUID]
+                script materialize script.json --output new-frame-project-folder
                 script result script.json --output result.json
                 script apply movie.fkproj --document script.json --output edited.fkproj [--asset UUID | --clip UUID --incoming UUID --sequence UUID]
                 JSON results on stdout; diagnostics/progress on stderr. Outputs must be new files.

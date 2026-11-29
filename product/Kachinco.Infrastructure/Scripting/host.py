@@ -15,8 +15,8 @@ if sys.platform != 'win32':
     resource.setrlimit(resource.RLIMIT_CPU, (25, 25))
     resource.setrlimit(resource.RLIMIT_FSIZE, (268435456, 268435456))
 
-payload = sys.stdin.buffer.read(20 * 1024 * 1024 + 1)
-if len(payload) > 20 * 1024 * 1024:
+payload = sys.stdin.buffer.read(68 * 1024 * 1024 + 1)
+if len(payload) > 68 * 1024 * 1024:
     raise ValueError('script request size limit')
 request = json.loads(payload)
 config = wasmtime.Config()
@@ -28,7 +28,7 @@ engine = wasmtime.Engine(config)
 module = wasmtime.Module.from_file(engine, str(runtime / 'python/python.wasm'))
 store = wasmtime.Store(engine)
 store.set_limits(memory_size=256 * 1024 * 1024, table_elements=100000, instances=1, tables=2, memories=1)
-store.set_fuel(20_000_000_000)
+store.set_fuel(request["fuel"])
 linker = wasmtime.Linker(engine)
 linker.define_wasi()
 linker.allow_shadowing = True
@@ -39,7 +39,7 @@ random_bytes = 0
 
 def random_get(caller, address, length):
     global seed, random_bytes
-    if length < 0 or length > 16384 or random_bytes + length > 1048576:
+    if address < 0 or length < 0 or length > 16384 or random_bytes + length > 1048576:
         return 28
     random_bytes += length
     out = bytearray()
@@ -53,6 +53,7 @@ def random_get(caller, address, length):
     return 0
 
 def clock_time_get(caller, clock, precision, address):
+    if address < 0: return 21
     caller.get('memory').write(caller, (0).to_bytes(8, 'little'), address)
     return 0
 
@@ -83,7 +84,7 @@ wasi.argv = ['python', '-I', '-S', '/bootstrap/guest.py']
 wasi.preopen_dir(str(runtime / 'python'), '/usr/local', False)
 wasi.preopen_dir(str(job / 'bootstrap'), '/bootstrap', False)
 wasi.stdin_file = str(job / 'request.json')
-wasi.stdout_custom = capture(output, 16 * 1024 * 1024)
+wasi.stdout_custom = capture(output, 64 * 1024 * 1024)
 wasi.stderr_custom = capture(errors, 32768)
 store.set_wasi(wasi)
 try:
@@ -93,6 +94,8 @@ try:
     except wasmtime.ExitTrap as error:
         if error.code:
             raise ValueError('guest failed: ' + errors.decode('utf-8', 'replace')[-4096:]) from None
+    except wasmtime.Trap as error:
+        raise ValueError('guest trapped: ' + str(error) + '; ' + errors.decode('utf-8', 'replace')[-2048:]) from None
     if overflow:
         raise ValueError('guest output limit')
     # Reject malformed output even if the guest changed its own bootstrap.

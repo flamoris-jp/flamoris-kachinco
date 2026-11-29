@@ -22,6 +22,34 @@ internal static class ScriptCli
             Console.WriteLine(new JsonObject { ["output"] = output, ["domain"] = o.Require("kind"), ["runtime"] = document["runtime"]!.DeepClone() }); return 0;
         }
         if (args.Length < 2) throw new ArgumentException("script input path required.");
+        if (mode == "materialize")
+        {
+            var o = Program.Options.Parse(args[2..], ["output"]);
+            var document = ScriptAuthoring.Open(await Program.ReadBoundedAsync(args[1], ScriptAuthoring.MaximumBytes, token));
+            await ScriptFramePack.MaterializeAsync(document, o.Require("output"), new FfmpegImageEncoder(), token);
+            Console.WriteLine(new JsonObject { ["output"] = o.Require("output") }); return 0;
+        }
+        if (mode == "snapshot")
+        {
+            var o = Program.Options.Parse(args[2..], ["output", "time", "sequence"]);
+            string output = o.Require("output"); CliOperations.NewOutput(output);
+            using var host = new HeadlessSession(args[1]); await host.LoadAsync(token);
+            var project = host.Session.GetProject().Project!;
+            var sequence = o.Get("sequence") is { } id ? Guid.Parse(id) : project.Sequences.Single().Id;
+            var evaluator = TimelineEvaluator.Create(project, sequence);
+            if (!evaluator.Success) throw new InvalidDataException("SCRIPT_SNAPSHOT_SEQUENCE");
+            using var evaluation = evaluator.Value!;
+            long tick = TimelineTime.SecondsToTicks(decimal.Parse(o.Require("time"), System.Globalization.CultureInfo.InvariantCulture));
+            var evaluated = evaluation.Evaluate(tick);
+            if (!evaluated.Success) throw new InvalidDataException("SCRIPT_SNAPSHOT_TIME");
+            using var decoder = new FfmpegMediaDecoder();
+            var frame = await new SharedFrameRenderer(decoder, args[1], new LinuxCaptionRasterizer()).RenderPreviewAsync(project, evaluated.Value!, PreviewQuality.Quarter, token);
+            if (!frame.Success) throw new InvalidDataException("SCRIPT_SNAPSHOT_RENDER");
+            var data = new JsonObject { ["format"]="rgba8",["width"]=frame.Value!.Width,["height"]=frame.Value.Height,
+                ["rgba"]=Convert.ToBase64String(frame.Value.Rgba8.AsSpan()),["sourceProjectId"]=project.Id.ToString(),["sourceSequenceId"]=sequence.ToString(),["tick"]=tick.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            await CliOperations.PublishAsync(output, Encoding.UTF8.GetBytes(data.ToJsonString()), token);
+            Console.WriteLine(new JsonObject { ["output"] = output }); return 0;
+        }
         if (mode == "outlines")
         {
             var o = Program.Options.Parse(args[2..], ["output", "clip"]);

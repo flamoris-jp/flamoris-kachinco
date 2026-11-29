@@ -46,6 +46,15 @@ try {
     Set-Content (Join-Path $package 'mcp/recipe-worker.py') '# accidental source'
     Assert-Fails { Assert-PortableContent -PackageRoot $package -AllowedSourcePaths @('recipe-worker.py') } '*Source or debug*'
     Remove-Item $source, (Join-Path $package 'mcp/recipe-worker.py')
+    $runtimeTest = Join-Path $package 'script-runtime/stdlib/tests'
+    New-Item -ItemType Directory $runtimeTest -Force | Out-Null
+    Set-Content (Join-Path $runtimeTest 'module.py') '# approved runtime fixture'
+    Assert-Fails { Assert-PortableContent $package } '*Development content*'
+    $approved = @('script-runtime/stdlib/tests', 'script-runtime/stdlib/tests/module.py')
+    Assert-PortableContent -PackageRoot $package -AllowedSourcePaths $approved
+    Set-Content (Join-Path $runtimeTest 'unexpected.py') '# not approved'
+    Assert-Fails { Assert-PortableContent -PackageRoot $package -AllowedSourcePaths $approved } '*Development content*'
+    Remove-Item (Join-Path $package 'script-runtime') -Recurse -Force
     foreach ($name in @('node.exe', 'Fixture.Tests.dll', 'native_tests.exe', 'thing.pdb', 'thing.cpp')) {
         $bad = Join-Path $package $name
         Set-Content $bad 'forbidden'
