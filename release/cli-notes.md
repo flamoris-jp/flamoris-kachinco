@@ -1,4 +1,13 @@
-# Kachinco Linux CLI 0.1.4
+# Kachinco Linux CLI 0.1.5
+
+Closes the AI-only creation gap found during live 0.1.4 acceptance. The existing
+guarded `edit_batch` now accepts `RegisterKineticText(mediaAssetId,name,textComposition)`.
+Native code validates embedded geometry, derives its duration and chooses its
+internal `.ktproj` identity. No file path or generic media-registration grant is
+accepted. It can share one transaction with CreateSequence/AddTrack/InsertClip,
+followed by ordinary preview/export and Undo/Redo. Existing compositions still
+use SetTextComposition. All 19 tool names remain unchanged; refresh edit_batch's
+schema from this release's cli-tools.json in the deployed Hub catalog.
 
 Adds the shared isolated Python authoring implementation from PR #133. Kinetai, effects and transitions use one supervised WASI CPython/Wasmtime runner. Ordinary collections, loops and helpers can edit explicit native outline or RGBA snapshots. Generated data passes the existing native validators, commands and compositor. Pinned interpreter dependencies and the trusted Python host are included in the Linux image. Opening a saved document never runs source automatically.
 
@@ -10,6 +19,6 @@ Projects containing editing-note tracks use conditional schema v9, including emp
 
 Hub PR #62 provides the matched EditNote enum descriptor. After updating each producer, refresh only edit_batch in its existing deployed Hub catalog, preserving all other tools, namespace, connection settings and credentials. Merging Hub source alone does not refresh a live catalog.
 
-Updater updates from CLI 0.1.0–0.1.3 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
+Updater updates from CLI 0.1.0–0.1.4 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
 
 Publication requires product gates and real Docker/Updater CPU install/start/export acceptance. Verify SHA256SUMS and follow the supplied linux-cli.md. Downloading or publishing does not install the service or update the live Hub catalog. Physical Windows interaction, VAAPI hardware and NAS permissions remain separate acceptance.

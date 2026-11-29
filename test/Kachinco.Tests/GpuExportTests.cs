@@ -138,7 +138,8 @@ public sealed class GpuExportTests
         using var fixture = new EncoderFixture("success");
         File.WriteAllText(fixture.Request.OutputPath, "keep"); var source = new Frames { Invalid = true };
         var result = await new FfmpegEncodingBackend().EncodeAsync(fixture.Request, source, new(fixture.Executable, VideoEncoderPreference.Nvenc), null, default);
-        Assert.AreEqual(ExportStage.Failed, result.Stage); Assert.AreEqual(1, source.Enumerations);
+        Assert.AreEqual(ExportStage.Failed, result.Stage); Assert.AreEqual(1, source.Enumerations,
+            string.Join("; ", result.Diagnostics.Select(d => d.Code + ": " + d.Message)));
         Assert.AreEqual("keep", File.ReadAllText(fixture.Request.OutputPath));
         Assert.AreEqual(0, Directory.GetDirectories(fixture.Directory).Length);
         Assert.IsFalse(File.ReadAllText(fixture.Calls).Contains("libx264"));

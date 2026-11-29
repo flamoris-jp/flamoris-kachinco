@@ -8,6 +8,8 @@ public sealed record CreateProject(Guid ProjectId, string Name) : EditCommand;
 public sealed record CreateSequence(Guid SequenceId, string Name, SequenceSettings Settings, long DurationTicks) : EditCommand;
 public sealed record SetSequenceDuration(Guid SequenceId, long DurationTicks) : EditCommand;
 public sealed record RegisterMedia(MediaAsset Asset) : EditCommand;
+// Embedded geometry only; no caller-supplied filesystem path or media probe.
+public sealed record RegisterKineticText(Guid MediaAssetId, string Name, string TextComposition) : EditCommand;
 public sealed record UnregisterMedia(Guid MediaAssetId) : EditCommand;
 public sealed record SetTitleImage(Guid SequenceId, TitleImageSelection? Selection) : EditCommand;
 public sealed record ReserveTitleFrame(Guid SequenceId, Guid TrackId, Guid ClipId) : EditCommand;

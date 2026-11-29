@@ -364,6 +364,19 @@ json apply(json p,const json& request) {
         catch(...){reject("INVALID_TEXT_COMPOSITION","Invalid native text composition.");}
         return p;
     }
+    if(type=="RegisterKineticText") {
+        if(!c.is_object()||c.size()!=3||!c.contains("mediaAssetId")||!c.contains("name")||!c.contains("textComposition"))
+            reject("INVALID_TEXT_REGISTRATION","Only identity, name and embedded text composition are accepted.");
+        const auto id=guid(c.at("mediaAssetId"));const auto& text=c.at("textComposition");int64_t duration=0;
+        try {
+            if(!text.is_string()||text.get_ref<const std::string&>().size()>16*1024*1024) throw std::invalid_argument("composition");
+            auto d=parse(text.get<std::string>());kn_text::validate(d);duration=std::stoll(d.at("durationTicks").get<std::string>());
+        } catch(...) {reject("INVALID_TEXT_COMPOSITION","Invalid embedded native text composition.",id);}
+        p["assets"].push_back({{"id",id},{"name",c.at("name")},{"sourcePath","embedded-"+id+".ktproj"},
+            {"kind",3},{"durationTicks",duration},{"sampleRate",nullptr},{"channels",nullptr},
+            {"textComposition",text},{"maskSourcePath",nullptr},{"provenance",nullptr}});
+        return p;
+    }
     if(type=="RegisterMedia") { p["assets"].push_back(c.at("asset")); return p; }
     if(type=="RelinkMedia"||type=="SetGeneratedProvenance") {
         auto& a=p["assets"][find(p.at("assets"),c.at("mediaAssetId"),"MEDIA_NOT_FOUND",type=="RelinkMedia"?"Media asset not found.":"Media not found.",type=="RelinkMedia")];

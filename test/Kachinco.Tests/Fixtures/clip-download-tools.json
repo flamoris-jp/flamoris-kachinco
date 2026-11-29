@@ -41,12 +41,12 @@
                           },
                           "startTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "durationTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "text": {
@@ -96,12 +96,12 @@
                           },
                           "startTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "durationTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "geometry": {
@@ -224,7 +224,7 @@
                           },
                           "tick": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "value": {
@@ -272,7 +272,7 @@
                           },
                           "tick": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "multiplier": {
@@ -414,7 +414,7 @@
                       },
                       "durationTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "startPointId": {
@@ -494,7 +494,7 @@
                       },
                       "durationTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "type": {
@@ -672,17 +672,17 @@
                           },
                           "startTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "sourceInTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "durationTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "enabled": {
@@ -796,7 +796,7 @@
                       },
                       "startTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "type": {
@@ -985,6 +985,32 @@
                       "sequenceId",
                       "captionIds",
                       "patch"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaAssetId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "textComposition": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "RegisterKineticText"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "mediaAssetId",
+                      "name",
+                      "textComposition"
                     ],
                     "additionalProperties": false
                   },
@@ -1309,7 +1335,7 @@
                                 },
                                 "tick": {
                                   "type": "string",
-                                  "pattern": "^-?[0-9]\u002B$",
+                                  "pattern": "^-?[0-9]+$",
                                   "description": "Signed Int64 decimal string; range checked by the typed decoder."
                                 },
                                 "value": {
@@ -1388,7 +1414,7 @@
                       },
                       "durationTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "type": {
@@ -1445,7 +1471,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "pattern": "^-?[0-9]\u002B$",
+                                    "pattern": "^-?[0-9]+$",
                                     "description": "Signed Int64 decimal string; range checked by the typed decoder."
                                   },
                                   {
@@ -1516,7 +1542,7 @@
                       },
                       "splitTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "rightClipId": {
@@ -1550,17 +1576,17 @@
                       },
                       "startTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "sourceInTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "durationTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "type": {
@@ -1609,12 +1635,12 @@
                       },
                       "startTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "durationTicks": {
                         "type": "string",
-                        "pattern": "^-?[0-9]\u002B$",
+                        "pattern": "^-?[0-9]+$",
                         "description": "Signed Int64 decimal string; range checked by the typed decoder."
                       },
                       "text": {
@@ -1658,12 +1684,12 @@
                           },
                           "startTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "durationTicks": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "geometry": {
@@ -1786,7 +1812,7 @@
                           },
                           "tick": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "value": {
@@ -1834,7 +1860,7 @@
                           },
                           "tick": {
                             "type": "string",
-                            "pattern": "^-?[0-9]\u002B$",
+                            "pattern": "^-?[0-9]+$",
                             "description": "Signed Int64 decimal string; range checked by the typed decoder."
                           },
                           "multiplier": {
@@ -1980,14 +2006,14 @@
             },
             "startTicks": {
               "type": "string",
-              "pattern": "^-?[0-9]\u002B$",
+              "pattern": "^-?[0-9]+$",
               "description": "Signed Int64 decimal string; range checked by the typed decoder."
             },
             "durationTicks": {
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^-?[0-9]\u002B$",
+                  "pattern": "^-?[0-9]+$",
                   "description": "Signed Int64 decimal string; range checked by the typed decoder."
                 },
                 {
@@ -2111,7 +2137,7 @@
             },
             "offset": {
               "type": "string",
-              "pattern": "^-?[0-9]\u002B$",
+              "pattern": "^-?[0-9]+$",
               "description": "Signed Int64 decimal string; range checked by the typed decoder."
             },
             "count": {
