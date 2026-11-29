@@ -63,3 +63,21 @@ was corrected to 3276799, matching the native adapter and package acceptance
 contract. The final rerun result is recorded on PR #133. Physical Mango/LIME
 device acceptance remains separate.
 Automatic contour correspondence between different fonts is outside this slice.
+
+## Final package/candidate results
+
+Commit `1e07fcd40fc1e640a214c5bd14f0895e212a4ac7` fixes the Windows package
+identity only; renderer/compiler code remains the implementation above.
+[Candidate run 46213897325](https://github.com/flamoris-jp/flamoris-kachinco/actions/runs/46213897325)
+completed successfully: Linux and Windows Product jobs, portable editor/bridge
+MCP acceptance, KineticTypo launch, image/catalog build, actual Updater/container
+smoke and Hub namespace verification all passed. Publishing was skipped on this
+feature branch. No live installation/deployment occurred.
+
+The same commit's independent Product run 46213891732 had one failure in the
+unchanged `MediaUploadTests.RevocationDuringProbeAndOldPreparedReservationCannotImport`
+(cleanup file count 1 instead of 0). The same test passed in the candidate run
+and in the earlier full Linux run. This is recorded as an intermittent existing
+upload cleanup concern, not silently weakened or fixed by unrelated text work.
+The complete passing candidate run establishes the feature/package checks;
+physical GPU acceptance and automatic font correspondence remain outside them.
