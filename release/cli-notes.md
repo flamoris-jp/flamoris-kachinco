@@ -1,11 +1,15 @@
-# Kachinco Linux CLI 0.1.3
+# Kachinco Linux CLI 0.1.4
 
-Adds timed editing notes from PR #131. EditNote tracks reuse ordinary guarded caption commands, shared history and native evaluation. Notes persist in projects but are excluded from video, frame/title capture and SRT export. Windows main also provides gold M tracks, text/list editing and a switchable preview overlay; this release asset is the headless Linux CLI.
+Adds the shared isolated Python authoring implementation from PR #133. Kinetai, effects and transitions use one supervised WASI CPython/Wasmtime runner. Ordinary collections, loops and helpers can edit explicit native outline or RGBA snapshots. Generated data passes the existing native validators, commands and compositor. Pinned interpreter dependencies and the trusted Python host are included in the Linux image. Opening a saved document never runs source automatically.
+
+CLI supports outline extraction, authoring, guarded property/geometry application, pixel frame-pack materialization and normal project export. New read-only MCP queries are `author_script` and `text_outlines`. Refresh the existing deployed `kachinco-lime` tool catalog from this release's `cli-tools.json`, preserving its identity, endpoint, credential reference and other deployment configuration. An old Hub catalog does not expose new tools merely because the application updated. Current MCP responses are inline; use CLI for large generated documents. A GUI source editor is outside the owner's current requirement.
+
+Includes 0.1.3 timed editing notes from PR #131. Notes share ordinary guarded commands/history and persist in projects, but are excluded from video, frame/title capture and SRT export.
 
 Projects containing editing-note tracks use conditional schema v9, including empty or disabled note tracks. Older applications cannot open v9; update each reader before opening these projects. Projects without note tracks retain their prior conditional v2–v8 format. The updated managed host requires the matching native runtime packaged in this release.
 
 Hub PR #62 provides the matched EditNote enum descriptor. After updating each producer, refresh only edit_batch in its existing deployed Hub catalog, preserving all other tools, namespace, connection settings and credentials. Merging Hub source alone does not refresh a live catalog.
 
-Updater updates from CLI 0.1.0, 0.1.1 or 0.1.2 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
+Updater updates from CLI 0.1.0–0.1.3 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
 
 Publication requires product gates and real Docker/Updater CPU install/start/export acceptance. Verify SHA256SUMS and follow the supplied linux-cli.md. Downloading or publishing does not install the service or update the live Hub catalog. Physical Windows interaction, VAAPI hardware and NAS permissions remain separate acceptance.
