@@ -10,7 +10,7 @@ catalog = json.loads(pathlib.Path(sys.argv[1]).read_text())
 tools = []
 for item in catalog:
     name = item['name']
-    query = name in {'mcp.context', 'get_project', 'clapper_resolve', 'recipe_validate', 'preview_frame', 'export_status', 'export_read'}
+    query = name in {'mcp.context', 'get_project', 'clapper_resolve', 'recipe_validate', 'preview_frame', 'export_status', 'export_read', 'author_script', 'text_outlines'}
     tools.append(dict(item, annotations={'readOnlyHint': query, 'destructiveHint': not query, 'openWorldHint': False}))
 descriptor = dict(id='kachinco-lime', namespace='kachinco_lime', transport='reverse-websocket',
                   product_id='flamoris.kachinco', connector_token_env='KACHINCO_LIME_CONNECTOR_TOKEN', tools=tools)
