@@ -64,6 +64,15 @@ public sealed class NativeKineticRenderer : IDisposable
             return new(bgra, rgba, rgb, mask);
         }
     }
+    public JsonObject Outlines(string document, uint clipIndex = 0)
+    {
+        lock (gate)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(document);
+            NativeMediaProcess.Check(TextMethods.Outline(handle, data, checked((uint)data.Length), clipIndex, out var buffer));
+            using (buffer) return JsonNode.Parse(TextMethods.Read(buffer))!.AsObject();
+        }
+    }
     public JsonObject Info
     {
         get { lock (gate) { NativeMediaProcess.Check(TextMethods.Info(handle, out var buffer)); using (buffer) { var info = JsonNode.Parse(TextMethods.Read(buffer))!.AsObject(); info["deviceResets"] = deviceResets; return info; } } }
@@ -109,6 +118,8 @@ internal static class TextMethods
     internal static extern void RendererDestroy(IntPtr handle);
     [DllImport(Library, EntryPoint = "kn_text_render", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Render(TextRendererHandle handle, byte[] data, uint size, long tick, int width, int height, byte[] bgra, uint capacity, out int error);
+    [DllImport(Library, EntryPoint = "kn_text_outline", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern NativeStatus Outline(TextRendererHandle handle, byte[] data, uint size, uint clipIndex, out NativeBufferHandle buffer);
     [DllImport(Library, EntryPoint = "kn_text_renderer_info", CallingConvention = CallingConvention.Cdecl)]
     internal static extern NativeStatus Info(TextRendererHandle handle, out NativeBufferHandle buffer);
     [DllImport(Library, EntryPoint = "kn_text_convert", CallingConvention = CallingConvention.Cdecl)]

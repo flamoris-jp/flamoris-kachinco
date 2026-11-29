@@ -1,0 +1,22 @@
+{
+  "python": {
+    "url": "https://github.com/brettcannon/cpython-wasi-build/releases/download/v3.15.2/python-3.15.2-wasi_sdk-33.zip",
+    "sha256": "b8a63559c56760bbdc310dedb74fd69d10bcbafae26b705bea0ad353ad256888"
+  },
+  "host": [
+    {
+      "file": "wasmtime-51.0.0-py3-none-manylinux1_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/37/86/b15ec450e98047a9a468f6c883ebe3fba259ea6ddd2503f20aa450c3e957/wasmtime-51.0.0-py3-none-manylinux1_x86_64.whl",
+      "sha256": "cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c"
+    },
+    {
+      "file": "wasmtime-51.0.0-py3-none-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/8c/77/4ab35eab43a4c333c19b41c6150335444b95cb45069959e3ea73b3b6ad7b/wasmtime-51.0.0-py3-none-win_amd64.whl",
+      "sha256": "ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49"
+    }
+  ],
+  "treeSha256": {
+    "linux-x64": "e8bba7f9fcb5adeb41328875cd1c803aaa4eed5bfef2319ed1afa0687486b8e3",
+    "win-x64": "0dfe0ca4bfd65e1b86934be81d1ca9c8f312a68cea4894e80419fe5a8b3c921b"
+  }
+}

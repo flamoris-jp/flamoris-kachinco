@@ -70,10 +70,10 @@ internal static class WorkerLimits
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(nint job, int type, ref ExtendedLimits limits, uint length);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(nint job, nint process);
     [DllImport("kernel32.dll")] internal static extern bool CloseHandle(nint handle);
-    internal static nint Assign(Process process)
+    internal static nint Assign(Process process, int memoryMiB = 128)
     {
         nint job = CreateJobObject(0, null);
-        var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = 0x2000 | 0x100 | 0x8, ActiveProcesses = 1 }, ProcessMemory = 128 * 1024 * 1024 };
+        var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = 0x2000 | 0x100 | 0x8, ActiveProcesses = 1 }, ProcessMemory = checked((nuint)memoryMiB * 1024 * 1024) };
         if (job == 0 || !SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()) || !AssignProcessToJobObject(job, process.Handle))
         { if (job != 0) CloseHandle(job); throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot enforce Recipe worker limits."); }
         return job;

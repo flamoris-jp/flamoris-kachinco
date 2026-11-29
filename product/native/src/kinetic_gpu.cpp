@@ -201,6 +201,22 @@ int32_t KN_CALL kn_text_render(kn_text_renderer* r,const uint8_t* data,uint32_t 
         check(r->draw->EndDraw());r->context->CopyResource(r->readback.Get(),r->target.Get());D3D11_MAPPED_SUBRESOURCE mapped{};check(r->context->Map(r->readback.Get(),0,D3D11_MAP_READ,0,&mapped));for(int y=0;y<height;++y)memcpy(bgra+static_cast<size_t>(y)*width*4,static_cast<const uint8_t*>(mapped.pData)+static_cast<size_t>(y)*mapped.RowPitch,static_cast<size_t>(width)*4);r->context->Unmap(r->readback.Get(),0);return KN_OK;
     }catch(HRESULT hr){*error=static_cast<int32_t>(hr);return KN_GPU_FAILURE;}catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(const std::exception& e){try{std::lock_guard<std::mutex> lock(r->gate);r->last_error=e.what();}catch(...){}return KN_INVALID_ARGUMENT;}catch(...){return KN_INVALID_ARGUMENT;}
 }
+
+int32_t KN_CALL kn_text_outline(kn_text_renderer* r,const uint8_t* data,uint32_t size,uint32_t clip_index,kn_buffer** output) noexcept {
+    if(!r||!data||!size||size>16*1024*1024||!output)return KN_INVALID_ARGUMENT;
+    *output=nullptr;
+    try {
+        std::lock_guard<std::mutex> lock(r->gate);
+        auto document=kn_editor::parse(std::string(reinterpret_cast<const char*>(data),size));kn_text::validate(document);
+        if(clip_index>=document.at("clips").size())return KN_INVALID_ARGUMENT;
+        const auto& clip=document.at("clips")[clip_index];
+        auto& layout=r->get_layout(clip,document.at("width").get<int>(),document.at("height").get<int>());
+        std::vector<kn_text::vector_unit> units;
+        for(const auto& s:layout.shapes){kn_text::vector_unit unit{s.x,s.y,s.unit,{}};for(const auto& p:s.parts)unit.paths.push_back({p.commands,p.fill});units.push_back(std::move(unit));}
+        auto wire=kn_text::outline_snapshot(clip,units,{layout.faces.begin(),layout.faces.end()}).dump();
+        auto buffer=std::make_unique<kn_buffer>();buffer->data=std::make_shared<const std::vector<uint8_t>>(wire.begin(),wire.end());*output=buffer.release();return KN_OK;
+    }catch(HRESULT){return KN_GPU_FAILURE;}catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(...){return KN_INVALID_ARGUMENT;}
+}
 int32_t KN_CALL kn_text_renderer_info(kn_text_renderer* r,kn_buffer** output) noexcept {
     if(!r||!output)return KN_INVALID_ARGUMENT;
     *output=nullptr;try{std::lock_guard<std::mutex> lock(r->gate);auto s=kn_text::json({{"scriptError",r->last_error},{"backend",r->warp?"D3D11-WARP":"D3D11-Hardware"},{"adapter",r->adapter},{"resolvedFonts",r->faces},{"fontWarnings",r->warnings},{"layoutCacheCount",r->layouts.size()},{"surfaceBytes",static_cast<int64_t>(r->width)*r->height*8}}).dump();auto b=std::make_unique<kn_buffer>();b->data=std::make_shared<const std::vector<uint8_t>>(s.begin(),s.end());*output=b.release();return KN_OK;}catch(...){return KN_OUT_OF_MEMORY;}

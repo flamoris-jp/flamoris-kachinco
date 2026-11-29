@@ -72,3 +72,5 @@
 - [Scripted outline deformation](decisions/0033-kinetai-outline-scripts.md): program v3 point mapping and axis transforms; development candidate, separate from font correspondence.
 
 - [Scripted outline validation](reviews/kinetai-outline-validation.md): native/managed test results and CLI media provenance.
+
+- [Shared script authoring](shared-script-authoring.md), [ADR 0034](decisions/0034-shared-script-authoring.md): isolated ordinary Python and common Kinetai/effect/transition data adapters.

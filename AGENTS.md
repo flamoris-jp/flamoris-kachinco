@@ -455,3 +455,20 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - Required native capabilities are 3276799. Run compiler/native pixels, sanitizer
   contracts, managed persistence and Windows WARP/build checks. Font topology
   correspondence and physical acceptance remain separate from this point API.
+
+## Shared expressive script authoring (development candidate)
+
+- ADR 0034 permits normal Python authoring only inside the explicit supervised
+  WASI mode. AST-only Recipe/kinetic modes retain their existing contracts.
+- Kinetai, effects and transitions share one isolated runner. No host exec/eval
+  of supplied source, writable preopens, inherited environment/network/credentials
+  or automatic native-Python fallback. A subprocess alone is not a sandbox.
+- Authoring returns data. Validate it before native commands/publication; retain
+  source/inputs/runtime identity for explicit regeneration. Loading never executes.
+- Adversarial guest tests and real native/render/export evidence are required.
+  Record adapter gaps and physical acceptance separately; do not claim that a
+  passing sandbox probe completes the whole editing workflow.
+
+- The shared authoring candidate also exposes native outline snapshots (capability
+  4194304); required native capability mask is 7471103. Keep Windows package
+  identity and native contract expectations in sync.

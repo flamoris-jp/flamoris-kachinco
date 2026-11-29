@@ -40,6 +40,7 @@ extern "C" {
 #define KN_CAP_KINETIC_PROGRAM_V2 UINT64_C(262144)
 #define KN_CAP_KINETIC_GLYPHS UINT64_C(524288)
 #define KN_CAP_EDIT_NOTES UINT64_C(1048576)
+#define KN_CAP_SCRIPT_OUTLINES UINT64_C(4194304)
 #define KN_CAP_KINETIC_DEFORMATION UINT64_C(2097152)
 #define KN_TICKS_PER_SECOND INT64_C(35280000)
 #define KN_OK INT32_C(0)
@@ -232,6 +233,7 @@ KN_API int32_t KN_CALL kn_text_apply_mask(const uint8_t* rgb,const uint8_t* mask
 KN_API int32_t KN_CALL kn_text_renderer_create(int32_t force_warp,kn_text_renderer** output,int32_t* error) KN_NOEXCEPT;
 KN_API void KN_CALL kn_text_renderer_destroy(kn_text_renderer* renderer) KN_NOEXCEPT;
 KN_API int32_t KN_CALL kn_text_render(kn_text_renderer* renderer,const uint8_t* data,uint32_t size,int64_t tick,int32_t width,int32_t height,uint8_t* bgra,uint32_t capacity,int32_t* error) KN_NOEXCEPT;
+KN_API int32_t KN_CALL kn_text_outline(kn_text_renderer* renderer, const uint8_t* document, uint32_t size, uint32_t clip_index, kn_buffer** output) KN_NOEXCEPT;
 KN_API int32_t KN_CALL kn_text_renderer_info(kn_text_renderer* renderer,kn_buffer** output) KN_NOEXCEPT;
 #ifdef __cplusplus
 }

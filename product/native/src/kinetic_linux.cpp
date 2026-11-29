@@ -144,6 +144,24 @@ int32_t KN_CALL kn_text_render(kn_text_renderer* r,const uint8_t* data,uint32_t 
         cairo_surface_flush(surface.get());return KN_OK;
     }catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(const std::exception& e){try{std::lock_guard<std::mutex> lock(r->gate);r->last_error=e.what();}catch(...){}return KN_INVALID_ARGUMENT;}catch(...){return KN_INTERNAL_ERROR;}
 }
+
+int32_t KN_CALL kn_text_outline(kn_text_renderer* r,const uint8_t* data,uint32_t size,uint32_t clip_index,kn_buffer** output) noexcept {
+    if(!r||!data||!size||size>16*1024*1024||!output)return KN_INVALID_ARGUMENT;
+    *output=nullptr;
+    try {
+        std::lock_guard<std::mutex> lock(r->gate);
+        auto document=kn_editor::parse(std::string(reinterpret_cast<const char*>(data),size));kn_text::validate(document);
+        if(clip_index>=document.at("clips").size())return KN_INVALID_ARGUMENT;
+        const auto& clip=document.at("clips")[clip_index];
+        auto surface=std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)>(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
+        auto cr=std::unique_ptr<cairo_t,decltype(&cairo_destroy)>(cairo_create(surface.get()),cairo_destroy);
+        auto& layout=r->get_layout(cr.get(),clip,document.at("width").get<int>());
+        std::vector<kn_text::vector_unit> units;
+        for(const auto& s:layout.shapes){kn_text::vector_unit unit{s.x,s.y,s.unit,{}};for(const auto& p:s.parts)unit.paths.push_back({p.commands,p.fill});units.push_back(std::move(unit));}
+        auto wire=kn_text::outline_snapshot(clip,units,{layout.faces.begin(),layout.faces.end()}).dump();
+        auto buffer=std::make_unique<kn_buffer>();buffer->data=std::make_shared<const std::vector<uint8_t>>(wire.begin(),wire.end());*output=buffer.release();return KN_OK;
+    }catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}catch(...){return KN_INVALID_ARGUMENT;}
+}
 int32_t KN_CALL kn_text_renderer_info(kn_text_renderer* r,kn_buffer** out) noexcept {
     if(!r||!out)return KN_INVALID_ARGUMENT;
     *out=nullptr;

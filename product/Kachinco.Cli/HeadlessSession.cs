@@ -45,6 +45,7 @@ public sealed class HeadlessSession : IDisposable
             Boundary = new(Host, KachincoMcpTools.Create(Session, () => new { headless = true, dirty = Dirty,
                 workspace = workspace is null ? null : new { workspace.ProjectName, workspace.ProjectPath, workspace.MediaDirectory, workspace.ExportDirectory } }, Changed)
                 .Append(capture.CreateTool(Session, () => ProjectPath, () => Host.Snapshot))
+                .Append(ScriptAuthoringMcpTools.Create()).Append(ScriptAuthoringMcpTools.CreateOutlines())
                 .Concat(Jobs?.Tools() ?? [])
                 .Concat(uploads is null ? [] : MediaUploadMcpTools.Create(Session, uploads, Changed))
                 .Append(new HostTool<JsonElement>("project_save", "Atomically checkpoint this host's configured project. No caller-supplied paths.",
