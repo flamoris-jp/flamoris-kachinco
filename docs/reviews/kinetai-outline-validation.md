@@ -58,6 +58,8 @@ suite passed (413 passed, 1 skipped), and the real-media CLI export smoke passed
 
 Windows native/solution build, managed-native parity, bounded-worker/raster and
 Glyph persistence/WARP checks have passed. Portable packaging and launch checks
-are completing; the final run result is recorded on PR #133. Physical Mango/LIME
+found a stale `required-capabilities` entry in `BUILD-INFO.txt`. The packager
+was corrected to 3276799, matching the native adapter and package acceptance
+contract. The final rerun result is recorded on PR #133. Physical Mango/LIME
 device acceptance remains separate.
 Automatic contour correspondence between different fonts is outside this slice.
