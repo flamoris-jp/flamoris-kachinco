@@ -25,6 +25,7 @@ public sealed record MoveClip(Guid SequenceId, Guid ClipId, Guid TargetTrackId, 
 public sealed record RippleReorderClip(Guid SequenceId, Guid ClipId, Guid? BeforeClipId) : EditCommand;
 public sealed record TrimClip(Guid SequenceId, Guid ClipId, long StartTicks, long SourceInTicks, long DurationTicks) : EditCommand;
 public sealed record SetClipSpeed(Guid SequenceId, Guid ClipId, int PlaybackRate) : EditCommand;
+public sealed record SetClipPixelProgram(Guid SequenceId, Guid ClipId, string? PixelProgram) : EditCommand;
 public sealed record SetClipFrameWarp(Guid SequenceId, Guid ClipId, FrameWarp? FrameWarp) : EditCommand;
 public sealed record SplitClip(Guid SequenceId, Guid ClipId, long SplitTicks, Guid RightClipId) : EditCommand;
 public sealed record DeleteClip(Guid SequenceId, Guid ClipId) : EditCommand;

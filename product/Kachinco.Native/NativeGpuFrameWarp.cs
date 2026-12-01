@@ -54,6 +54,25 @@ public sealed class NativeGpuFrameWarp : IDisposable
             return output;
         }
     }
+    public unsafe byte[] RenderProgram(NativePixelProgram program, ReadOnlySpan<byte> source,
+        ReadOnlySpan<byte> one, ReadOnlySpan<byte> two, int width, int height, long tick, CancellationToken token = default)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            NativePixelProgram.ValidateBuffers(source, one, two, width, height);
+            token.ThrowIfCancellationRequested(); var output = new byte[source.Length];
+            fixed (byte* src = source, a = one, b = two, dst = output)
+            {
+                int status = Methods.Program(handle, program.Handle, (nint)src, (nint)a, (nint)b,
+                    (uint)source.Length, width, height, tick, (nint)dst);
+                token.ThrowIfCancellationRequested();
+                if (status == 1) throw new InvalidDataException("PIXEL_RENDER_INVALID: input/work budget.");
+                if (status != 0) throw new NativeWarpGpuException(Detail(status));
+            }
+            return output;
+        }
+    }
     private static string Detail(int status) => $"GPU warp status {status}: {Marshal.PtrToStringUTF8(Methods.Diagnostic())}";
     public void Dispose() { lock (gate) { if (disposed) return; disposed = true; handle.Dispose(); } }
     private sealed class WarpHandle : SafeHandleZeroOrMinusOneIsInvalid
@@ -63,6 +82,9 @@ public sealed class NativeGpuFrameWarp : IDisposable
     }
     private static class Methods
     {
+        [DllImport("Kachinco.Native.Runtime", EntryPoint = "kn_pixel_program_gpu_render", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int Program(WarpHandle gpu, NativePixelProgram.ProgramHandle program, nint source, nint one, nint two,
+            uint size, int width, int height, long tick, nint output);
         private const string Library = "Kachinco.Native.Runtime";
         [DllImport(Library, EntryPoint = "kn_frame_warp_gpu_create", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int Create(ulong budget, int software, out WarpHandle handle);

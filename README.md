@@ -232,3 +232,13 @@ FLAMORIS character designs, artwork, logos, trademarks, music, voices and other 
 ## MCP startup and sharing
 
 See [startup/consent behavior and Windows acceptance](docs/mcp-startup.md). MCP can connect at application startup before opening a file; connection alone never enables screen sharing. Document changes preserve the connection and invalidate old target guards.
+
+
+### Programmable pixel effects (development)
+
+[Pixel programs](docs/pixel-program.md) let AI-authored Python construct bounded
+image algorithms over coordinates, source time, samples and seeded noise. Native
+CPU, Vulkan and D3D11 execute the same numeric instruction set through ordinary
+clip edits, preview and export; a new algorithm does not require a native effect.
+This development slice introduces conditional schema 11. Physical deployment and
+performance acceptance are recorded separately from source/software-compute tests.

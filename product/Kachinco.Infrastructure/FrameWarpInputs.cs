@@ -37,17 +37,37 @@ internal sealed class FrameWarpInputs(IMediaProbe probe)
         }
     }
 
+    public async Task<ImmutableArray<byte>> RenderPixelAsync(IMediaDecoder decoder, Project project,
+        IReadOnlyDictionary<Guid, MediaAvailability> paths, EvaluatedVideoLayer layer,
+        ImmutableArray<byte> source, int width, int height, CancellationToken token, FrameWarpBackend? backend)
+    {
+        using var program = new NativePixelProgram(layer.PixelProgram!);
+        var original = await InspectAsync(layer.MediaAssetId, project, paths, token, imageOnly: false);
+        var maps = new List<ImmutableArray<byte>>();
+        foreach (var id in PreviewContext.PixelInputIds(layer.PixelProgram))
+        {
+            var info = await InspectAsync(id, project, paths, token);
+            if (info.Width != original.Width || info.Height != original.Height)
+                throw new InvalidDataException("PIXEL_DIMENSION_MISMATCH: source and Image inputs need equal original dimensions.");
+            maps.Add(await decoder.VideoAsync(paths[id].ResolvedPath!, 0, width, height, token));
+        }
+        ImmutableArray<byte> one = maps.Count > 0 ? maps[0] : [], two = maps.Count > 1 ? maps[1] : [];
+        var output = backend is null ? program.Render(source.AsSpan(), one.AsSpan(), two.AsSpan(), width, height, layer.WarpSourceTicks, token) :
+            backend.RenderProgram(program, source.AsSpan(), one.AsSpan(), two.AsSpan(), width, height, layer.WarpSourceTicks, token);
+        return System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(output);
+    }
+
     private async Task<MediaProbeInfo> InspectAsync(Guid id, Project project,
-        IReadOnlyDictionary<Guid, MediaAvailability> paths, CancellationToken token)
+        IReadOnlyDictionary<Guid, MediaAvailability> paths, CancellationToken token, bool imageOnly = true)
     {
         if (!paths.TryGetValue(id, out var path) || !path.IsAvailable || path.ResolvedPath is null ||
-            project.Assets.First(a => a.Id == id).Kind != MediaKind.Image)
+            imageOnly && project.Assets.First(a => a.Id == id).Kind != MediaKind.Image)
             throw new InvalidDataException("WARP_INPUT_MISSING: a registered Image input is unavailable.");
         string key = path.ResolvedPath + "|" + PreviewContext.FileStamp(path.ResolvedPath);
         lock (gate) if (metadata.TryGetValue(key, out var cached)) return cached;
         var result = await probe.ProbeAsync(path.ResolvedPath, token);
         token.ThrowIfCancellationRequested();
-        if (!result.Success || result.Value is not { Kind: MediaKind.Image, Width: > 0, Height: > 0 } info)
+        if (!result.Success || result.Value is not { Width: > 0, Height: > 0 } info || imageOnly && info.Kind != MediaKind.Image)
             throw new InvalidDataException("WARP_INPUT_INVALID: cannot inspect original Image dimensions.");
         lock (gate)
         {

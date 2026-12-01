@@ -270,3 +270,13 @@ mean the LIME service has been installed or connected.
 The Updater service uses the entrypoint default `auto`, retaining the settings keys
 from 0.1.5. No new required template variable is introduced. Auto uses CPU on failure;
 GPU mode requires a working device. See [backend contracts and metrics](frame-warp.md#gpu-selection-and-evidence).
+
+
+### Programmable pixel effects
+
+`script run --kind pixel` uses the same isolated authoring runner. Apply its
+numeric result with `script apply` or guarded `SetClipPixelProgram`. The existing
+compute backend option selects both warp and pixel-program policy; metrics report
+these separately. See [pixel programs](pixel-program.md) for the symbolic Python
+API, examples, conditional schema 11 and input/work limits. Refresh the producer
+and deployed Hub `author_script` and `edit_batch` catalogs together.

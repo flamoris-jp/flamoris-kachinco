@@ -11,7 +11,7 @@ public interface ICaptionRasterizer
 
 public sealed class SharedFrameRenderer(IMediaDecoder decoder, string? projectPath = null, ICaptionRasterizer? captions = null,
     FlamorisLogger? logger = null, PreviewRenderBackend? previewBackend = null, IMediaProbe? warpProbe = null,
-    FrameWarpBackend? warpBackend = null) : IFrameRenderer
+    FrameWarpBackend? warpBackend = null, FrameWarpBackend? pixelBackend = null) : IFrameRenderer
 {
     private static readonly Lazy<Kachinco.Native.NativeKineticRenderer> kinetic = new(() => new());
     internal FrameWarpInputs WarpInputs { get; init; } = new(warpProbe ?? new FfprobeMediaProbe());
@@ -58,6 +58,8 @@ public sealed class SharedFrameRenderer(IMediaDecoder decoder, string? projectPa
                 }
                 if (layer.FrameWarp is not null)
                     pixels = await WarpInputs.RenderAsync(decoder, project, paths, layer, pixels, width, height, cancellationToken, warpBackend);
+                if (layer.PixelProgram is not null)
+                    pixels = await WarpInputs.RenderPixelAsync(decoder, project, paths, layer, pixels, width, height, cancellationToken, pixelBackend);
                 CompositeLayer(pixels, layer.Appearance);
             }
             if (!frame.Captions.IsEmpty)

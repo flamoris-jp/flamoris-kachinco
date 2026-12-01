@@ -91,7 +91,7 @@ public sealed class ClipDownloadStore : IDisposable
         // assets/track. Title metadata remains on the original authoring sequence.
         var isolated = sequence with { Tracks = [track with { Enabled = track.Enabled || input.InspectDisabled, Clips = [clip], Captions = [] }],
             TitleImage = null, TitleSlot = null, Clappers = [], Recipes = [] };
-        var needed = PreviewContext.VideoMediaIds(asset.Id, clip.FrameWarp).ToHashSet();
+        var needed = PreviewContext.VideoMediaIds(asset.Id, clip.FrameWarp, clip.PixelProgram).ToHashSet();
         var isolatedProject = project with { Assets = [.. project.Assets.Where(a => needed.Contains(a.Id))
             .Select(a => a with { Provenance = null })], Sequences = [isolated] };
         var errors = ProjectValidator.Validate(isolatedProject);

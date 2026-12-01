@@ -1314,6 +1314,40 @@
                         "type": "string",
                         "format": "uuid"
                       },
+                      "pixelProgram": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "SetClipPixelProgram"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "sequenceId",
+                      "clipId",
+                      "pixelProgram"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "sequenceId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "clipId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
                       "enabled": {
                         "type": "boolean"
                       },

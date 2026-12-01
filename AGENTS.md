@@ -516,3 +516,22 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - Run FrameWarpGpuTests, native software-compute parity/lifetime and sanitizer
   contracts, CLI mode/diagnostic tests, Windows package/build and Docker acceptance.
   Require a physical GPU observation/render before claiming acceleration.
+
+
+## Programmable pixel authority (ADR 0038)
+
+- The pixel authoring domain uses the existing supervised WASI runner. Python
+  constructs bounded numeric instructions; native validates/executes them. Loading
+  never runs source. Never compile supplied shader source or accept SPIR-V/HLSL.
+- One trusted pixel_vm.inc defines CPU/GLSL/HLSL instruction math. Preserve budgets,
+  canonical source ticks, explicit seed, clamped premultiplied sampling, exact texel
+  identity, source/input dependencies and same-frame CPU recovery. New algorithms
+  are data, not new named native effects or managed/FFmpeg pixel evaluators.
+- Native SetClipPixelProgram shares ordinary commands/history and conditional
+  schema 11; no-program projects retain conditional v2–v10. Preview, capture,
+  downloads and export share the same renderer and input/reference validation.
+- Required native capabilities are 133300223. Refresh author_script's pixel domain
+  and edit_batch together in the producer/Hub catalog. All 19 tool names remain.
+- Run PixelProgramTests, native sanitizer/program/software-compute parity,
+  actual WASI authoring and shared real-codec preview/export tests. Physical program
+  execution is required before acceleration claims. Do not claim GPU-resident chains.

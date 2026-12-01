@@ -14,7 +14,7 @@ public sealed class ScriptAuthoring(string runtimeDirectory, string? hostPython 
     public static string DefaultRuntimeDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
         Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) == "kinetai" ? ".." : ".", "script-runtime"));
     public const int MaximumBytes = 64 * 1024 * 1024;
-    private static readonly HashSet<string> Domains = ["kinetai", "effect", "transition", "data"];
+    private static readonly HashSet<string> Domains = ["kinetai", "effect", "transition", "data", "pixel"];
 
     private static readonly SemaphoreSlim Admission = new(1, 1);
     public async Task<JsonObject> RunAsync(string domain, string source, JsonNode inputs, uint seed = 1,
@@ -31,7 +31,7 @@ public sealed class ScriptAuthoring(string runtimeDirectory, string? hostPython 
         if (!Domains.Contains(domain) || string.IsNullOrWhiteSpace(source) || Encoding.UTF8.GetByteCount(source) > 65536)
             throw new InvalidDataException("SCRIPT_REQUEST: domain/source limit.");
         // Freeze caller inputs before starting asynchronous work.
-        var request = new JsonObject { ["source"] = source, ["inputs"] = inputs.DeepClone(), ["seed"] = seed, ["fuel"] = fuelLimit };
+        var request = new JsonObject { ["domain"] = domain, ["source"] = source, ["inputs"] = inputs.DeepClone(), ["seed"] = seed, ["fuel"] = fuelLimit };
         string wire = request.ToJsonString();
         if (Encoding.UTF8.GetByteCount(wire) > MaximumBytes) throw new InvalidDataException("SCRIPT_INPUT_LIMIT");
         string runtime = Path.GetFullPath(runtimeDirectory); VerifyRuntime(runtime);
@@ -44,6 +44,7 @@ public sealed class ScriptAuthoring(string runtimeDirectory, string? hostPython 
         {
             await File.WriteAllTextAsync(Path.Combine(job, "request.json"), wire, new UTF8Encoding(false), timeout.Token);
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Scripting", "guest.py"), Path.Combine(job, "bootstrap", "guest.py"));
+            if (domain == "pixel") File.Copy(Path.Combine(AppContext.BaseDirectory, "Scripting", "pixel_api.py"), Path.Combine(job, "bootstrap", "pixel_api.py"));
             var start = MediaProcess.StartInfo(hostPython ?? (OperatingSystem.IsWindows() ? "python" : "python3"),
                 ["-I", "-S", "-B", Path.Combine(AppContext.BaseDirectory, "Scripting", "host.py"), runtime, job]);
             start.RedirectStandardInput = start.RedirectStandardOutput = true;
@@ -158,6 +159,7 @@ public static class ScriptAuthoringAdapters
 {
     public static void Validate(string domain, JsonNode result)
     {
+        if (domain == "pixel") { using var program = new Kachinco.Native.NativePixelProgram(result.ToJsonString()); return; }
         if (domain == "kinetai") { KineticComposition.Validate(result.AsObject()); return; }
         if (domain is "effect" or "transition" && ScriptFramePack.IsPack(result)) { _ = ScriptFramePack.Validate(result); return; }
         if (domain == "effect") { _ = Effect(result); return; }
@@ -179,6 +181,7 @@ public static class ScriptAuthoringAdapters
     public static Result<EditBatch> Plan(ProjectSnapshot snapshot, Guid sequenceId, Guid outgoing, Guid? incoming, JsonObject script)
     {
         var d = ScriptAuthoring.Open(script.ToJsonString());
+        if (d["domain"]!.GetValue<string>() == "pixel") return Result<EditBatch>.Ok(new([new SetClipPixelProgram(sequenceId, outgoing, d["result"]!.ToJsonString())], snapshot.Revision));
         if (ScriptFramePack.IsPack(d["result"]!)) return Result<EditBatch>.Fail(Diagnostic.Error("SCRIPT_FRAME_MATERIALIZE", "Materialize the frame pack to a native project before placing its generated media."));
         if (d["domain"]!.GetValue<string>() == "effect") return EffectComposition.Plan(snapshot, sequenceId, outgoing, Effect(d["result"]!));
         if (d["domain"]!.GetValue<string>() != "transition" || incoming is null || incoming == outgoing)
