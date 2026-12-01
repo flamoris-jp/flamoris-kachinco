@@ -81,7 +81,8 @@ public sealed class PreviewContext
         var f = Evaluator.Evaluate(tick);
         if (!f.Success) throw new ArgumentOutOfRangeException(nameof(tick));
         return Hash(new { Sequence.Id, f.Value!.Tick, f.Value.Settings, quality,
-            f.Value.VideoLayers, f.Value.Captions, Media = f.Value.VideoLayers.Select(l => MediaKey(l.MediaAssetId)).ToArray() });
+            f.Value.VideoLayers, f.Value.Captions, Media = f.Value.VideoLayers
+                .SelectMany(l => VideoMediaIds(l.MediaAssetId, l.FrameWarp)).Distinct().Select(MediaKey).ToArray() });
     }
     public string AudioKey(long first, int count)
     {
@@ -100,10 +101,17 @@ public sealed class PreviewContext
             Tracks = Sequence.Tracks.Where(t => t.Enabled && (t.Clips.Any(c => c.Enabled && c.StartTicks < end && c.EndTicks > start) ||
                 t.Captions.Any(c => c.Enabled && c.StartTicks < end && c.StartTicks + c.DurationTicks > start))).Select(t => new { t.Id, t.Kind,
                 Clips = t.Clips.Where(c => c.Enabled && c.StartTicks < end && c.EndTicks > start)
-                    .Select(c => new { Clip = c, Media = initialMediaKeys[c.MediaAssetId] }).ToArray(),
+                    .Select(c => new { Clip = c, Media = VideoMediaIds(c.MediaAssetId, c.FrameWarp)
+                        .Select(id => initialMediaKeys[id]).ToArray() }).ToArray(),
                 Captions = t.Captions.Where(c => c.Enabled && c.StartTicks < end && c.StartTicks + c.DurationTicks > start).ToArray() }).ToArray() });
     }
     private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    internal static IEnumerable<Guid> VideoMediaIds(Guid source, FrameWarp? warp)
+    {
+        yield return source;
+        if (warp?.DepthAssetId is { } depth) yield return depth;
+        if (warp?.MaskAssetId is { } mask) yield return mask;
+    }
 }
 
 public interface IInteractivePreviewSource
@@ -116,6 +124,7 @@ public interface IInteractivePreviewSource
 
 public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDisposable
 {
+    private readonly FrameWarpInputs warpInputs = new(new FfprobeMediaProbe());
     private readonly ICaptionRasterizer? captions;
     private readonly FlamorisLogger? logger;
     private readonly IMediaDecoder random;
@@ -197,7 +206,8 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
             bool cacheHit = Frames.TryGet(key, out var cached);
             LogContributors(frame.Value!, forward, token, cacheHit);
             if (cacheHit) { RecordVideo(); return Result<RenderedVideoFrame>.Ok(cached); }
-            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend);
+            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend)
+                { WarpInputs = warpInputs };
             var result = await renderer.RenderPreviewAsync(context.Project, frame.Value!, quality, token);
             token.ThrowIfCancellationRequested();
             if (key != context.VideoKey(tick, quality)) return Result<RenderedVideoFrame>.Fail(Diagnostic.Error("SOURCE_CHANGED", "Media changed while decoding. Retry preview."));

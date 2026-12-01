@@ -1,5 +1,6 @@
 #include "editor_domain.hpp"
 #include "kinetic_text.hpp"
+#include "frame_warp.hpp"
 #include "time_math.hpp"
 #include <algorithm>
 #include <cmath>
@@ -72,6 +73,22 @@ static void retime_curves(json& clip,int old_rate,int new_rate) {
     if(clip["appearance"].contains("automation")) for(auto& curve:clip["appearance"]["automation"]) for(auto& point:curve["points"]) point["tick"]=retime(integer(point.at("tick")),old_rate,new_rate);
 }
 static int64_t title_frame(const json& sequence);
+bool valid_frame_warp(const json& w) {
+    if(w.is_null()) return true;
+    static const char* fields[]={"depthAssetId","maskAssetId","depthOrigin","depthX","depthY","localX","localY","spatialX","spatialY","frequencyHz","phaseTurns"};
+    if(!w.is_object()||w.size()!=11) return false;
+    try {
+        for(const auto key:fields) if(!w.contains(key)) return false;
+        for(const char* key:{"depthAssetId","maskAssetId"}) if(!w.at(key).is_null()) {
+            if(guid(w.at(key))=="00000000-0000-0000-0000-000000000000") return false;
+        }
+        for(size_t i=2;i<11;++i) if(!finite(w.at(fields[i]))) return false;
+        kn_frame_warp p{w.at("depthOrigin").get<double>(),w.at("depthX").get<double>(),w.at("depthY").get<double>(),
+            w.at("localX").get<double>(),w.at("localY").get<double>(),w.at("spatialX").get<double>(),
+            w.at("spatialY").get<double>(),w.at("frequencyHz").get<double>(),w.at("phaseTurns").get<double>()};
+        return kn_warp::valid(p)&&(!w.at("depthAssetId").is_null()||(p.depth_x==0&&p.depth_y==0));
+    } catch(...) {return false;}
+}
 json default_caption_style() {
     return {{"fontFamily","Yu Gothic"},{"fontSize",45.0},{"color","#FFFFFF"},
         {"outlineColor","#000000"},{"outlineWidth",3.75},{"x",.5},{"y",.9},{"maxWidth",.84},
@@ -226,6 +243,17 @@ json validate(const json& p) {
                 if(it==assets.end()) e("MEDIA_NOT_FOUND","Clip references missing media.",cid,"mediaAssetId");
                 else { const auto& a=*it->second; if(!valid_range(integer(c.at("sourceInTicks")),span,(integer(a.at("kind"))==2?INT64_MAX:integer(a.at("durationTicks"))))) e("INVALID_SOURCE_RANGE","Source range must fit inside the registered media.",cid);
                     if((kind==0&&integer(a.at("kind"))!=0&&integer(a.at("kind"))!=2&&integer(a.at("kind"))!=3&&integer(a.at("kind"))!=4)||(kind==1&&integer(a.at("kind"))!=1)) e("TRACK_MEDIA_MISMATCH","Video tracks accept video assets; audio tracks accept audio assets.",cid); }
+                const auto& warp=field(c,"frameWarp");
+                if(!valid_frame_warp(warp)) e("INVALID_FRAME_WARP","Invalid bounded frame-warp descriptor.",cid);
+                else if(!warp.is_null()) {
+                    if(kind!=0||it==assets.end()||integer(it->second->at("kind"))!=2)
+                        e("WARP_IMAGE_REQUIRED","Frame warp requires an Image on a Video track.",cid);
+                    for(const char* key:{"depthAssetId","maskAssetId"}) if(!warp.at(key).is_null()) {
+                        auto map=assets.find(guid(warp.at(key)));
+                        if(map==assets.end()||integer(map->second->at("kind"))!=2)
+                            e("WARP_MAP_REQUIRED","Frame-warp maps must reference registered Image assets.",cid,key);
+                    }
+                }
                 const auto& a=field(c,"appearance"); const auto& tr=field(a,"transform");
                 bool good=a.is_object()&&tr.is_object()&&integer(a.at("blend"))>=0&&integer(a.at("blend"))<=1&&finite(field(a,"opacity"));
                 if(good) good=a.at("opacity").get<double>()>=0&&a.at("opacity").get<double>()<=1;
@@ -349,8 +377,12 @@ json apply(json p,const json& request) {
         for(const auto& seq:p.at("sequences")) {
             if(!field(seq,"titleImage").is_null()&&seq.at("titleImage").at("mediaAssetId")==id)
                 reject("MEDIA_IN_USE","Media is selected as a title image.",id);
-            for(const auto& track:seq.at("tracks")) for(const auto& clip:track.at("clips"))
+            for(const auto& track:seq.at("tracks")) for(const auto& clip:track.at("clips")) {
                 if(clip.at("mediaAssetId")==id) reject("MEDIA_IN_USE","Media is referenced by a timeline clip.",clip.at("id"));
+                const auto& warp=field(clip,"frameWarp");
+                if(!warp.is_null()&&((!warp.at("depthAssetId").is_null()&&guid(warp.at("depthAssetId"))==guid(id))||(!warp.at("maskAssetId").is_null()&&guid(warp.at("maskAssetId"))==guid(id))))
+                    reject("MEDIA_IN_USE","Media is referenced by a frame warp.",clip.at("id"));
+            }
             // Restricted Recipe inputs are Clappers and source clips; their assets are
             // covered above. Generated provenance points to a Recipe, not another asset.
         }
@@ -385,7 +417,7 @@ json apply(json p,const json& request) {
         return p;
     }
     if(type=="CreateSequence") { p["sequences"].push_back({{"id",c.at("sequenceId")},{"name",c.at("name")},{"settings",c.at("settings")},{"durationTicks",c.at("durationTicks")},{"tracks",json::array()},{"clappers",json::array()},{"recipes",json::array()}}); return p; }
-    const std::set<std::string> supported={"SetTitleImage","ReserveTitleFrame","ReleaseTitleFrame","ApplyCrossfade","AddClapper","UpdateClapper","DeleteClapper","AddRecipe","UpdateRecipe","SetSequenceDuration","AddTrack","InsertClip","MoveClip","RippleReorderClip","TrimClip","SetClipSpeed","SplitClip","DeleteClip","SetClipProperties","AddClipVolumePoint","UpdateClipVolumePoint","DeleteClipVolumePoint","SetClipPropertyCurve","AddClipPropertyPoint","UpdateClipPropertyPoint","DeleteClipPropertyPoint","SetTrackEnabled","ReorderTrack","SetCaptionStyle","PatchCaptionStyles","AddCaption","UpdateCaption","DeleteCaption"};
+    const std::set<std::string> supported={"SetTitleImage","ReserveTitleFrame","ReleaseTitleFrame","ApplyCrossfade","AddClapper","UpdateClapper","DeleteClapper","AddRecipe","UpdateRecipe","SetSequenceDuration","AddTrack","InsertClip","MoveClip","RippleReorderClip","TrimClip","SetClipSpeed","SetClipFrameWarp","SplitClip","DeleteClip","SetClipProperties","AddClipVolumePoint","UpdateClipVolumePoint","DeleteClipVolumePoint","SetClipPropertyCurve","AddClipPropertyPoint","UpdateClipPropertyPoint","DeleteClipPropertyPoint","SetTrackEnabled","ReorderTrack","SetCaptionStyle","PatchCaptionStyles","AddCaption","UpdateCaption","DeleteCaption"};
     if(!supported.count(type)) reject("UNSUPPORTED_COMMAND","Unknown editing command.");
     auto& s=p["sequences"][find(p.at("sequences"),c.at("sequenceId"),"SEQUENCE_NOT_FOUND","Sequence not found.")];
     if(type=="PatchCaptionStyles") {
@@ -554,6 +586,7 @@ json apply(json p,const json& request) {
             }
             for(const char* k:{"startTicks","sourceInTicks","durationTicks"}) values[ci][k]=c.at(k);
         }
+        else if(type=="SetClipFrameWarp") values[ci]["frameWarp"]=c.at("frameWarp");
         else if(type=="SetClipProperties") {
             auto automation=values[ci]["appearance"].value("automation",json::array());
             values[ci]["enabled"]=c.at("enabled");values[ci]["appearance"]=c.at("appearance");

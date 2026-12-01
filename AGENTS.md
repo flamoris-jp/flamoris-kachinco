@@ -478,3 +478,20 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
   Use the same compositor/export; never add a second font/video renderer. Frame
   publication uses a new staging folder and rejects malformed/oversized data
   before encoding. Streaming and existing-clip media replacement are separate.
+
+## Frame-evaluated warp authority (Issue #138, CPU development)
+
+- ADR 0036 defines optional Clip.FrameWarp, native SetClipFrameWarp, source-tick
+  motion and conditional schema 10. Legacy no-warp files retain v2–v9 output.
+- Image/map references use registered Image IDs, native validation and media-in-use
+  checks. Unknown fields/non-finite parameters fail. Original dimension mismatch
+  and missing files fail explicitly at the decoder boundary.
+- Native CPU warp runs before ordinary composition in SharedFrameRenderer. Keep
+  exact zero/mask identity, premultiplied bilinear sampling, edge clamp, canonical
+  source time and shared preview/export. No per-frame Python or second renderer.
+- Preview/window/download dependencies include all depth/mask inputs and stamps.
+  Do not retain whole-shot RGBA; metadata and existing decoder caches stay bounded.
+- Required native capabilities are now 32636927. Refresh producer and deployed Hub
+  edit_batch schema together. Run FrameWarpTests, native sanitizer contracts and
+  the manual CLI full-HD shot. Physical artwork/LIME/Windows and GPU acceptance
+  remain separate from synthetic/local CI evidence.

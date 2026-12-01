@@ -1215,6 +1215,105 @@
                         "type": "string",
                         "format": "uuid"
                       },
+                      "frameWarp": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "depthAssetId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "maskAssetId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depthOrigin": {
+                                "type": "number"
+                              },
+                              "depthX": {
+                                "type": "number"
+                              },
+                              "depthY": {
+                                "type": "number"
+                              },
+                              "localX": {
+                                "type": "number"
+                              },
+                              "localY": {
+                                "type": "number"
+                              },
+                              "spatialX": {
+                                "type": "number"
+                              },
+                              "spatialY": {
+                                "type": "number"
+                              },
+                              "frequencyHz": {
+                                "type": "number"
+                              },
+                              "phaseTurns": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "depthAssetId",
+                              "maskAssetId",
+                              "depthOrigin",
+                              "depthX",
+                              "depthY",
+                              "localX",
+                              "localY",
+                              "spatialX",
+                              "spatialY",
+                              "frequencyHz",
+                              "phaseTurns"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "SetClipFrameWarp"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "sequenceId",
+                      "clipId",
+                      "frameWarp"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "sequenceId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "clipId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
                       "enabled": {
                         "type": "boolean"
                       },
