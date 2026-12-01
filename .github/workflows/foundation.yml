@@ -27,6 +27,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev libvulkan-dev glslang-tools mesa-vulkan-drivers fonts-noto-cjk fonts-noto-color-emoji
       - name: Native memory and undefined-behavior contracts
+        env:
+          # Khronos loader diagnostic: keep ICD symbols/globals available to LSan
+          # after vkDestroyInstance; do not disable or suppress leak checking.
+          VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING: "1"
         run: |
           cmake -S product/native -B artifacts/native-sanitized -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_C_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           cmake --build artifacts/native-sanitized --parallel 2

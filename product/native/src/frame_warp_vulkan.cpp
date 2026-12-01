@@ -63,7 +63,8 @@ struct kn_frame_warp_gpu {
         VkBufferCreateInfo info{};info.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;info.size=bytes;
         info.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         check(CreateBuffer(device,&info,nullptr,&b.value));VkMemoryRequirements req{};GetBufferMemoryRequirements(device,b.value,&req);
-        if(req.size>budget-allocated)throw std::length_error("Vulkan frame-warp allocation exceeds payload budget.");
+        const auto cpu_table=waves.capacity()*sizeof(double);
+        if(cpu_table>budget-allocated||req.size>budget-allocated-cpu_table)throw std::length_error("Vulkan frame-warp allocation exceeds payload budget.");
         uint32_t type=UINT32_MAX;VkMemoryPropertyFlags wanted=host?(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT):VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
         for(int pass=0;pass<(host?2:1)&&type==UINT32_MAX;++pass) {
             const auto flags=wanted|((host&&pass==0)?static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT):0u);
@@ -79,6 +80,7 @@ struct kn_frame_warp_gpu {
         clear_canvas();
         if(kn_warp::payload(size,w,h)>budget)throw std::length_error("Vulkan frame warp exceeds payload budget.");
         const VkDeviceSize wave_bytes=static_cast<VkDeviceSize>(w+h)*16;
+        waves.resize(static_cast<size_t>(w+h)*2);
         for(int i=0;i<10;++i)allocate(buffers[i],i==4||i==9?wave_bytes:size,i>=5);
         VkDescriptorBufferInfo infos[5]{};VkWriteDescriptorSet writes[5]{};
         for(uint32_t i=0;i<5;++i) {

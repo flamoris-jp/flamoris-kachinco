@@ -62,7 +62,7 @@ dependency invalidation, real image decode/export and clip download. Native
 For a reproducible 1920×1080 three-second/90-frame synthetic shot:
 
 ```sh
-python test/cli/frame-warp-smoke.py /path/to/kachinco /new/output-folder
+python test/cli/frame-warp-smoke.py /path/to/kachinco /new/output-folder cpu
 ```
 
 The script creates all temporary PNG/maps/projects/media, edits through the CLI's
@@ -96,6 +96,8 @@ kachinco render frame movie.fkproj --time 1 --output gpu.png --warp-backend gpu
 kachinco export movie.fkproj --output cpu.mp4 --encoder cpu --warp-backend cpu
 kachinco export movie.fkproj --output gpu.mp4 --encoder cpu --warp-backend gpu
 ```
+
+For physical-GPU acceptance, run `python test/cli/frame-warp-smoke.py /path/to/kachinco /new/gpu-folder gpu`. The script requires 90 successful GPU evaluations and refuses to accept fallback as a GPU result.
 
 The exported metrics `composition.warp` report actual CPU/GPU evaluations,
 backend/device, charged pixel/table/upload/readback payload, initialization,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Manual CPU/full-HD acceptance for #138; generate all media outside Git.
 
-Usage: python test/cli/frame-warp-smoke.py /path/to/kachinco [new-output-folder]
+Usage: python test/cli/frame-warp-smoke.py /path/to/kachinco [new-output-folder] [cpu|gpu|auto]
 No Pillow/numpy or AI model is required. Outputs are synthetic test fixtures.
 """
 import hashlib
@@ -16,7 +16,7 @@ import time
 import uuid
 
 
-def main(binary, root):
+def main(binary, root, warp_backend="cpu"):
     width, height, seconds = 1920, 1080, 3
     root.mkdir(parents=True, exist_ok=False)
 
@@ -69,15 +69,21 @@ def main(binary, root):
     assert run("project", "validate", edited)["valid"]
     before = edited.read_bytes()
     for tick in [0, .5, 1.5]:
-        run("render", "frame", edited, "--time", tick, "--output", root / f"preview-{tick}.png")
+        run("render", "frame", edited, "--time", tick, "--output", root / f"preview-{tick}.png", "--warp-backend", warp_backend)
     original, preview = raw(root / "source.png"), raw(root / "preview-0.5.png")
     assert original != preview, "Warp must change the selected area"
     for row in range(height):
         offset = row * width * 4
         assert original[offset:offset + width * 2] == preview[offset:offset + width * 2], "Pixels outside mask changed"
     started = time.monotonic()
-    exported = run("export", edited, "--output", root / "warp.mp4", "--encoder", "cpu")
+    exported = run("export", edited, "--output", root / "warp.mp4", "--encoder", "cpu", "--warp-backend", warp_backend)
     elapsed = time.monotonic() - started
+    warp_stats = exported["metrics"]["composition"]["warp"]
+    if warp_backend == "gpu":
+        assert int(warp_stats["gpuEvaluations"]) == seconds * 30 and warp_stats["activeBackend"] != "CPU"
+        assert not warp_stats["fallbackReason"]
+    if warp_backend == "cpu":
+        assert int(warp_stats["cpuEvaluations"]) == seconds * 30 and int(warp_stats["gpuEvaluations"]) == 0
     assert edited.read_bytes() == before, "Rendering must not edit the project"
     probe = json.loads(process(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
                                "stream=codec_name,width,height,nb_read_frames", "-of", "json", root / "warp.mp4"], text=True).stdout)
@@ -89,7 +95,8 @@ def main(binary, root):
     evidence = dict(canvas=[width, height], frames=seconds * 30, seconds=seconds, exportWallSeconds=elapsed,
                     previewExportRgbMae=mae, projectBytes=edited.stat().st_size,
                     sourceSha256=hashlib.sha256((root / "source.png").read_bytes()).hexdigest(),
-                    cpu=platform.processor(), platform=platform.platform(), backend="native CPU warp / CPU composition / libx264",
+                    cpu=platform.processor(), platform=platform.platform(), backend=warp_stats["activeBackend"] + " warp / CPU composition / libx264",
+                    warpDevice=warp_stats["deviceName"], requestedWarpBackend=warp_backend,
                     peakReapedChildRssKiB=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
                     memoryNote="Maximum individual reaped child RSS, not simultaneous process-tree memory.",
                     export=exported)
@@ -100,7 +107,7 @@ def main(binary, root):
 if __name__ == "__main__":
     executable = pathlib.Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2:
-        main(executable, pathlib.Path(sys.argv[2]).resolve())
+        main(executable, pathlib.Path(sys.argv[2]).resolve(), sys.argv[3] if len(sys.argv) > 3 else "cpu")
     else:
         with tempfile.TemporaryDirectory(prefix="kachinco-warp-") as temporary:
             main(executable, pathlib.Path(temporary) / "shot")
