@@ -18,10 +18,11 @@ internal static partial class PackagedMcpChecks
         string editor = Path.Combine(bundle, "Kachinco.App.exe"), bridge = Path.Combine(bundle, "mcp", "Flamoris.Mcp.Bridge.exe");
         Check(File.Exists(editor) && File.Exists(bridge), "Published executables missing.");
         foreach (string required in new[] { "Kachinco.Native.dll", "Kachinco.Native.Runtime.dll", "recipe-worker.py",
-            "licenses/Kachinco-LICENSE", "licenses/nlohmann-json-LICENSE.MIT", "NATIVE-ACCEPTANCE.md" })
+            "licenses/Kachinco-LICENSE", "licenses/nlohmann-json-LICENSE.MIT", "NATIVE-ACCEPTANCE.md",
+            "Scripting/pixel_api.py", "kinetai/Scripting/pixel_api.py" })
             Check(File.Exists(Path.Combine(bundle, required)), "Required portable component missing: " + required);
         var identity = File.ReadAllLines(Path.Combine(bundle, "BUILD-INFO.txt"));
-        Check(identity.Contains("native-abi=1") && identity.Contains("required-capabilities=66191359") &&
+        Check(identity.Contains("native-abi=1") && identity.Contains("required-capabilities=133300223") &&
             identity.Contains("ticks-per-second=35280000") && identity.Contains("platform=win-x64") &&
             identity.Any(v => v.StartsWith("commit=", StringComparison.Ordinal) && v.Length == 47 &&
                 v[7..].All(Uri.IsHexDigit)), "Portable build identity is incomplete.");

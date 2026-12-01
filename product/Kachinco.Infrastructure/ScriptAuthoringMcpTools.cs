@@ -21,7 +21,7 @@ public static class ScriptAuthoringMcpTools
     public static HostTool Create(string? runtimeRoot = null) => new HostTool<Input>("author_script",
         "Run Python in the shared WASI authoring sandbox over explicit JSON snapshots. Returns a validated script document; no project edits, host file/network access or automatic execution on open. Apply via ordinary native editing commands.",
         JsonSerializer.SerializeToElement(new { type = "object", additionalProperties = false, required = new[] { "domain", "source", "inputs" },
-            properties = new { domain = new { type = "string", @enum = new[] { "kinetai", "effect", "transition", "data" } }, source = new { type = "string", maxLength = 65536 },
+            properties = new { domain = new { type = "string", @enum = new[] { "kinetai", "effect", "transition", "data", "pixel" } }, source = new { type = "string", maxLength = 65536 },
                 inputs = new { type = "object" }, seed = new { type = "integer", minimum = 0, maximum = uint.MaxValue } } }),
         OperationKind.Query, value => {
             if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Any(p => p.Name is not ("domain" or "source" or "inputs" or "seed"))) throw new JsonException();

@@ -2,6 +2,7 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 #include "warp_spirv.hpp"
+#include "pixel_spirv.hpp"
 #include <dlfcn.h>
 #include <algorithm>
 #include <cstring>
@@ -26,7 +27,7 @@ struct kn_frame_warp_gpu {
     VkInstance instance=VK_NULL_HANDLE;VkPhysicalDevice physical=VK_NULL_HANDLE;VkDevice device=VK_NULL_HANDLE;VkQueue queue=VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory{};VkPhysicalDeviceProperties properties{};
     VkDescriptorSetLayout set_layout=VK_NULL_HANDLE;VkPipelineLayout pipeline_layout=VK_NULL_HANDLE;
-    VkShaderModule shader=VK_NULL_HANDLE;VkPipeline pipeline=VK_NULL_HANDLE;
+    VkShaderModule shader=VK_NULL_HANDLE,pixel_shader=VK_NULL_HANDLE;VkPipeline pipeline=VK_NULL_HANDLE,pixel_pipeline=VK_NULL_HANDLE;
     VkDescriptorPool descriptors=VK_NULL_HANDLE;VkDescriptorSet set=VK_NULL_HANDLE;
     VkCommandPool pool=VK_NULL_HANDLE;VkCommandBuffer command=VK_NULL_HANDLE;VkFence fence=VK_NULL_HANDLE;
     buffer buffers[10];std::vector<double> waves;
@@ -50,6 +51,8 @@ struct kn_frame_warp_gpu {
             if(fence)DestroyFence(device,fence,nullptr);
             if(pool)DestroyCommandPool(device,pool,nullptr);
             if(descriptors)DestroyDescriptorPool(device,descriptors,nullptr);
+            if(pixel_pipeline)DestroyPipeline(device,pixel_pipeline,nullptr);
+            if(pixel_shader)DestroyShaderModule(device,pixel_shader,nullptr);
             if(pipeline)DestroyPipeline(device,pipeline,nullptr);
             if(shader)DestroyShaderModule(device,shader,nullptr);
             if(pipeline_layout)DestroyPipelineLayout(device,pipeline_layout,nullptr);
@@ -79,8 +82,8 @@ struct kn_frame_warp_gpu {
         if(w==width&&h==height)return;
         clear_canvas();
         if(kn_warp::payload(size,w,h)>budget)throw std::length_error("Vulkan frame warp exceeds payload budget.");
-        const VkDeviceSize wave_bytes=static_cast<VkDeviceSize>(w+h)*16;
-        waves.resize(static_cast<size_t>(w+h)*2);
+        const VkDeviceSize wave_bytes=std::max(static_cast<VkDeviceSize>(w+h)*16,VkDeviceSize(4096));
+        waves.resize(std::max(static_cast<size_t>(w+h)*2,size_t(512)));
         for(int i=0;i<10;++i)allocate(buffers[i],i==4||i==9?wave_bytes:size,i>=5);
         VkDescriptorBufferInfo infos[5]{};VkWriteDescriptorSet writes[5]{};
         for(uint32_t i=0;i<5;++i) {
@@ -163,15 +166,23 @@ int32_t KN_CALL kn_frame_warp_gpu_create(uint64_t budget,int32_t software,kn_fra
     catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}
     catch(const std::exception& e){kn_warp::note(e.what());return KN_GPU_FAILURE;}
 }
-int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+static int32_t render_compute(kn_frame_warp_gpu* p,const kn_pixel_program* program,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
     uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t tick,uint8_t* output) noexcept {
     kn_warp::note("");
-    if(!p||!kn_warp::valid_gpu_input(source,depth,mask,size,width,height,parameters,tick,output))return KN_INVALID_ARGUMENT;
+    if(!p||!(program?kn_pixel::input(program,source,depth,mask,size,width,height,tick,output):kn_warp::valid_gpu_input(source,depth,mask,size,width,height,parameters,tick,output)))return KN_INVALID_ARGUMENT;
     if(p->poisoned){kn_warp::note("Vulkan warp device is disabled after a GPU failure.");return KN_GPU_FAILURE;}
     try {
         if(size>p->properties.limits.maxStorageBufferRange)throw std::length_error("Vulkan storage buffer limit.");
+        if(program&&!p->pixel_pipeline) {
+            VkShaderModuleCreateInfo si{};si.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;si.codeSize=sizeof(pixel_spirv);si.pCode=pixel_spirv;
+            check(p->CreateShaderModule(p->device,&si,nullptr,&p->pixel_shader));
+            VkComputePipelineCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;ci.layout=p->pipeline_layout;
+            ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=p->pixel_shader;ci.stage.pName="main";
+            check(p->CreateComputePipelines(p->device,VK_NULL_HANDLE,1,&ci,nullptr,&p->pixel_pipeline));
+        }
         p->canvas(width,height,size);
-        auto constants=kn_warp::prepare(*parameters,width,height,tick,depth!=nullptr,mask!=nullptr,p->waves);
+        auto constants=program?kn_warp::program_constants(*program,tick,p->waves):kn_warp::prepare(*parameters,width,height,tick,depth!=nullptr,mask!=nullptr,p->waves);
+        constants.width=static_cast<uint32_t>(width);constants.height=static_cast<uint32_t>(height);
         if(p->allocated+p->waves.capacity()*sizeof(double)>p->budget)throw std::length_error("Vulkan wave table exceeds payload budget.");
         check(p->ResetCommandBuffer(p->command,0));VkCommandBufferBeginInfo begin{};begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         check(p->BeginCommandBuffer(p->command,&begin));
@@ -188,7 +199,7 @@ int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* sou
         const size_t wave_bytes=p->waves.size()*sizeof(double);std::memcpy(p->buffers[9].mapped,p->waves.data(),wave_bytes);
         VkBufferCopy copy_wave{0,0,wave_bytes};p->CmdCopyBuffer(p->command,p->buffers[9].value,p->buffers[4].value,1,&copy_wave);
         p->barrier(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
-        p->CmdBindPipeline(p->command,VK_PIPELINE_BIND_POINT_COMPUTE,p->pipeline);p->CmdBindDescriptorSets(p->command,VK_PIPELINE_BIND_POINT_COMPUTE,p->pipeline_layout,0,1,&p->set,0,nullptr);
+        p->CmdBindPipeline(p->command,VK_PIPELINE_BIND_POINT_COMPUTE,program?p->pixel_pipeline:p->pipeline);p->CmdBindDescriptorSets(p->command,VK_PIPELINE_BIND_POINT_COMPUTE,p->pipeline_layout,0,1,&p->set,0,nullptr);
         p->CmdPushConstants(p->command,p->pipeline_layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(constants),&constants);
         p->CmdDispatch(p->command,(static_cast<uint32_t>(width)+7)/8,(static_cast<uint32_t>(height)+7)/8,1);
         p->barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
@@ -204,4 +215,14 @@ int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* sou
     catch(const vk_error& e){p->poisoned=true;std::snprintf(kn_warp::gpu_error,sizeof(kn_warp::gpu_error),"Vulkan frame warp failed (%d).",static_cast<int>(e.result));return KN_GPU_FAILURE;}
     catch(const std::bad_alloc&){p->poisoned=true;return KN_OUT_OF_MEMORY;}
     catch(const std::exception& e){p->poisoned=true;kn_warp::note(e.what());return KN_GPU_FAILURE;}
+}
+
+int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+    uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t tick,uint8_t* output) noexcept {
+    return render_compute(p,nullptr,source,depth,mask,size,width,height,parameters,tick,output);
+}
+int32_t KN_CALL kn_pixel_program_gpu_render(kn_frame_warp_gpu* gpu,const kn_pixel_program* program,const uint8_t* source,
+    const uint8_t* one,const uint8_t* two,uint32_t size,int32_t width,int32_t height,int64_t tick,uint8_t* output) noexcept {
+    if(!program)return KN_INVALID_ARGUMENT;
+    return render_compute(gpu,program,source,one,two,size,width,height,nullptr,tick,output);
 }

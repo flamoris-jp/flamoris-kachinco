@@ -12,6 +12,8 @@ public sealed record FrameWarpStatistics(FrameWarpPreference Requested, string A
 // software device is a physical GPU. The production factory always excludes it.
 public interface IFrameWarpDevice : IDisposable
 {
+    byte[] RenderProgram(NativePixelProgram program, ReadOnlySpan<byte> source, ReadOnlySpan<byte> one, ReadOnlySpan<byte> two,
+        int width, int height, long tick, CancellationToken token) => throw new NativeWarpGpuException("Pixel compute is unavailable on this device adapter.");
     string DeviceName { get; }
     ulong AllocatedBytes { get; }
     byte[] Render(ReadOnlySpan<byte> source, ReadOnlySpan<byte> depth, ReadOnlySpan<byte> mask,
@@ -39,6 +41,11 @@ public sealed class FrameWarpBackend : IDisposable
     public FrameWarpStatistics Statistics { get { lock (gate) return new(preference, active, name, cpuCount, gpuCount, peak, initialization, cpuTime, gpuTime, fallback); } }
     public byte[] Render(ReadOnlySpan<byte> source, ReadOnlySpan<byte> depth, ReadOnlySpan<byte> mask,
         int width, int height, NativeWarpParameters parameters, long sourceTick, CancellationToken token)
+        => RenderCore(null, source, depth, mask, width, height, parameters, sourceTick, token);
+    public byte[] RenderProgram(NativePixelProgram program, ReadOnlySpan<byte> source, ReadOnlySpan<byte> one, ReadOnlySpan<byte> two,
+        int width, int height, long tick, CancellationToken token) => RenderCore(program, source, one, two, width, height, default, tick, token);
+    private byte[] RenderCore(NativePixelProgram? program, ReadOnlySpan<byte> source, ReadOnlySpan<byte> depth, ReadOnlySpan<byte> mask,
+        int width, int height, NativeWarpParameters parameters, long sourceTick, CancellationToken token)
     {
         lock (gate)
         {
@@ -60,7 +67,8 @@ public sealed class FrameWarpBackend : IDisposable
                     long begin = Stopwatch.GetTimestamp();
                     try
                     {
-                        var output = gpu.Render(source, depth, mask, width, height, parameters, sourceTick, token);
+                        var output = program is null ? gpu.Render(source, depth, mask, width, height, parameters, sourceTick, token) :
+                            gpu.RenderProgram(program, source, depth, mask, width, height, sourceTick, token);
                         token.ThrowIfCancellationRequested();
                         if (output.Length != source.Length) throw new NativeWarpGpuException("GPU warp returned an incomplete frame.");
                         peak = Math.Max(peak, gpu.AllocatedBytes); gpuCount++; active = OperatingSystem.IsWindows() ? "D3D11" : "Vulkan";
@@ -81,7 +89,8 @@ public sealed class FrameWarpBackend : IDisposable
             long cpuBegin = Stopwatch.GetTimestamp();
             try
             {
-                var output = NativeFrameWarp.Render(source, depth, mask, width, height, parameters, sourceTick, token);
+                var output = program is null ? NativeFrameWarp.Render(source, depth, mask, width, height, parameters, sourceTick, token) :
+                    program.Render(source, depth, mask, width, height, sourceTick, token);
                 token.ThrowIfCancellationRequested(); cpuCount++; active = "CPU"; return output;
             }
             finally { cpuTime += Stopwatch.GetElapsedTime(cpuBegin).TotalMilliseconds; }
@@ -113,6 +122,8 @@ public sealed class FrameWarpBackend : IDisposable
         public byte[] Render(ReadOnlySpan<byte> source, ReadOnlySpan<byte> depth, ReadOnlySpan<byte> mask,
             int width, int height, NativeWarpParameters parameters, long sourceTick, CancellationToken token) =>
             native.Render(source, depth, mask, width, height, parameters, sourceTick, token);
+        public byte[] RenderProgram(NativePixelProgram program, ReadOnlySpan<byte> source, ReadOnlySpan<byte> one, ReadOnlySpan<byte> two,
+            int width, int height, long tick, CancellationToken token) => native.RenderProgram(program, source, one, two, width, height, tick, token);
         public void Dispose() => native.Dispose();
     }
     public void Dispose() { lock (gate) { if (disposed) return; disposed = true; gpu?.Dispose(); gpu = null; } }

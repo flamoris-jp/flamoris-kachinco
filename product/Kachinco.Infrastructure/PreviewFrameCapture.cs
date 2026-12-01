@@ -50,7 +50,8 @@ public sealed class PreviewFrameCapture(IPreviewImageEncoder encoder, ICaptionRa
                     if (evaluated.Value!.VideoLayers.Length > 64) throw new McpFault("capture_limit");
                     using var decoder = new FfmpegMediaDecoder();
                     using var warp = rendererFactory is null ? new FrameWarpBackend(warpPreference) : null;
-                    var renderer = rendererFactory?.Invoke(path) ?? new SharedFrameRenderer(decoder, path, captions, warpBackend: warp);
+                    using var pixel = rendererFactory is null ? new FrameWarpBackend(warpPreference) : null;
+                    var renderer = rendererFactory?.Invoke(path) ?? new SharedFrameRenderer(decoder, path, captions, warpBackend: warp, pixelBackend: pixel);
                     var rendered = await renderer.RenderAsync(project, evaluated.Value!, index, token);
                     if (!rendered.Success) throw new McpFault(rendered.Diagnostics[0].Code);
                     var size = OutputSize(w, h, input.Output.Width);

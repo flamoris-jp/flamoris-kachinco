@@ -58,7 +58,7 @@ foreach ($notice in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {
 }
 $revision = & git -C $repositoryRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Unable to record package source revision.' }
-@("commit=$revision", 'platform=win-x64', 'native-abi=1', 'required-capabilities=66191359', 'ticks-per-second=35280000') |
+@("commit=$revision", 'platform=win-x64', 'native-abi=1', 'required-capabilities=133300223', 'ticks-per-second=35280000') |
     Set-Content (Join-Path $bundle 'BUILD-INFO.txt') -Encoding utf8
 
 Copy-Item (Join-Path $repositoryRoot 'staging/windows-production.md') (Join-Path $bundle 'START-HERE.md')
@@ -66,4 +66,4 @@ Copy-Item (Join-Path $repositoryRoot 'staging/windows-native-phase2.md') (Join-P
 foreach ($required in @('BUILD-INFO.txt', 'START-HERE.md', 'NATIVE-ACCEPTANCE.md', 'licenses/Kachinco-LICENSE', 'licenses/nlohmann-json-LICENSE.MIT')) {
     if (-not (Test-Path -LiteralPath (Join-Path $bundle $required) -PathType Leaf)) { throw "Missing notice/provenance: $required" }
 }
-Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths (@('recipe-worker.py', 'kinetai/recipe-worker.py', 'Scripting/host.py', 'Scripting/guest.py', 'kinetai/Scripting/host.py', 'kinetai/Scripting/guest.py') + $runtimeSourcePaths)
+Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths (@('recipe-worker.py', 'kinetai/recipe-worker.py', 'Scripting/host.py', 'Scripting/guest.py', 'Scripting/pixel_api.py', 'kinetai/Scripting/host.py', 'kinetai/Scripting/guest.py', 'kinetai/Scripting/pixel_api.py') + $runtimeSourcePaths)

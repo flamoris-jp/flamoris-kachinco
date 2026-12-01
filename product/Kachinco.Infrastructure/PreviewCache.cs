@@ -82,7 +82,7 @@ public sealed class PreviewContext
         if (!f.Success) throw new ArgumentOutOfRangeException(nameof(tick));
         return Hash(new { Sequence.Id, f.Value!.Tick, f.Value.Settings, quality,
             f.Value.VideoLayers, f.Value.Captions, Media = f.Value.VideoLayers
-                .SelectMany(l => VideoMediaIds(l.MediaAssetId, l.FrameWarp)).Distinct().Select(MediaKey).ToArray() });
+                .SelectMany(l => VideoMediaIds(l.MediaAssetId, l.FrameWarp, l.PixelProgram)).Distinct().Select(MediaKey).ToArray() });
     }
     public string AudioKey(long first, int count)
     {
@@ -101,14 +101,21 @@ public sealed class PreviewContext
             Tracks = Sequence.Tracks.Where(t => t.Enabled && (t.Clips.Any(c => c.Enabled && c.StartTicks < end && c.EndTicks > start) ||
                 t.Captions.Any(c => c.Enabled && c.StartTicks < end && c.StartTicks + c.DurationTicks > start))).Select(t => new { t.Id, t.Kind,
                 Clips = t.Clips.Where(c => c.Enabled && c.StartTicks < end && c.EndTicks > start)
-                    .Select(c => new { Clip = c, Media = VideoMediaIds(c.MediaAssetId, c.FrameWarp)
+                    .Select(c => new { Clip = c, Media = VideoMediaIds(c.MediaAssetId, c.FrameWarp, c.PixelProgram)
                         .Select(id => initialMediaKeys[id]).ToArray() }).ToArray(),
                 Captions = t.Captions.Where(c => c.Enabled && c.StartTicks < end && c.StartTicks + c.DurationTicks > start).ToArray() }).ToArray() });
     }
     private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
-    internal static IEnumerable<Guid> VideoMediaIds(Guid source, FrameWarp? warp)
+    internal static IEnumerable<Guid> PixelInputIds(string? program)
+    {
+        if (program is null) yield break;
+        using var d = System.Text.Json.JsonDocument.Parse(program);
+        foreach (var id in d.RootElement.GetProperty("inputs").EnumerateArray()) yield return id.GetGuid();
+    }
+    internal static IEnumerable<Guid> VideoMediaIds(Guid source, FrameWarp? warp, string? pixelProgram = null)
     {
         yield return source;
+        foreach (var id in PixelInputIds(pixelProgram)) yield return id;
         if (warp?.DepthAssetId is { } depth) yield return depth;
         if (warp?.MaskAssetId is { } mask) yield return mask;
     }
@@ -125,7 +132,7 @@ public interface IInteractivePreviewSource
 public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDisposable
 {
     private readonly FrameWarpInputs warpInputs = new(new FfprobeMediaProbe());
-    private readonly FrameWarpBackend warp;
+    private readonly FrameWarpBackend warp, pixel;
     private readonly ICaptionRasterizer? captions;
     private readonly FlamorisLogger? logger;
     private readonly IMediaDecoder random;
@@ -140,7 +147,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
         PreviewCompositorFactory? compositorFactory = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
     {
         this.captions = captions; this.logger = logger;
-        warp = new(warpPreference);
+        warp = new(warpPreference); pixel = new(warpPreference);
         random = randomDecoder ?? new FfmpegMediaDecoder();
         ownsVideo = forwardVideo is null; ownsAudio = forwardAudio is null;
         backend = new(backendPreference, compositorFactory);
@@ -155,7 +162,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
     public async ValueTask SelectWarpBackendAsync(FrameWarpPreference preference, CancellationToken token = default)
     {
         await videoGate.WaitAsync(token).ConfigureAwait(false);
-        try { ObjectDisposedException.ThrowIf(disposed, this); warp.Select(preference); Frames.Clear(); }
+        try { ObjectDisposedException.ThrowIf(disposed, this); warp.Select(preference); pixel.Select(preference); Frames.Clear(); }
         finally { videoGate.Release(); }
     }
     public async ValueTask SelectBackendAsync(PreviewBackendPreference preference, CancellationToken token = default)
@@ -215,7 +222,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
             bool cacheHit = Frames.TryGet(key, out var cached);
             LogContributors(frame.Value!, forward, token, cacheHit);
             if (cacheHit) { RecordVideo(); return Result<RenderedVideoFrame>.Ok(cached); }
-            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend, warpBackend: warp)
+            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend, warpBackend: warp, pixelBackend: pixel)
                 { WarpInputs = warpInputs };
             var result = await renderer.RenderPreviewAsync(context.Project, frame.Value!, quality, token);
             token.ThrowIfCancellationRequested();
@@ -317,7 +324,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
         {
             if (disposed) return;
             disposed = true;
-            backend.Dispose(); warp.Dispose(); Frames.Dispose(); Audio.Dispose();
+            backend.Dispose(); warp.Dispose(); pixel.Dispose(); Frames.Dispose(); Audio.Dispose();
             (random as IDisposable)?.Dispose(); (video as IDisposable)?.Dispose(); (audio as IDisposable)?.Dispose();
         }
         finally { videoGate.Release(); }

@@ -1,4 +1,25 @@
-# Kachinco Linux CLI 0.1.7
+# Kachinco Linux CLI 0.1.8
+
+Adds frame-evaluated programmable pixels: Python in the existing WASI authoring
+runner constructs bounded numeric programs over UV/source time, registered image
+samples, arithmetic and explicit seeded noise. Native CPU, Vulkan and D3D11 execute
+one trusted shared instruction set; waves, finite-tap blur and procedural fog need
+no effect-specific native code. Opening saved programs never runs Python.
+
+Use author_script domain pixel and the guarded SetClipPixelProgram command, or
+CLI script run/apply. Programs use conditional schema 11; update every reader
+before opening these files. No-program documents retain v2–v10 output. Program
+inputs share media guards, cache/download dependencies and native history. Preview,
+capture and export use the same renderer; Auto recovers the same input on CPU.
+Composition.PixelProgram reports actual device/evaluations/time separately.
+
+All 19 tool names remain. Update the Hub catalogs for author_script's pixel domain
+and edit_batch's new command together. Updater settings remain the 0.1.5 keys,
+with default auto compute; no new update-time setting is required. See
+pixel-program.md for limits and numeric semantics. GPU-resident chaining is not
+claimed; physical program execution/performance is separate acceptance.
+
+## Included CLI 0.1.7 changes
 
 Adds frame-evaluated depth/masked Image warp with native CPU and optional Vulkan GPU evaluation (Issue #138), guarded MCP commands and conditional schema 10. The Windows package uses D3D11 for the same warp contract. Static inputs are retained on-device; Auto falls back to CPU for the same frame on GPU failure.
 

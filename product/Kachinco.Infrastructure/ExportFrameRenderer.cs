@@ -6,6 +6,7 @@ namespace Kachinco.Infrastructure;
 public sealed record ExportCompositionStatistics(long CpuFrames, long GpuFrames, ulong PeakPayloadBytes, string? FallbackReason)
 {
     public FrameWarpStatistics? Warp { get; init; }
+    public FrameWarpStatistics? PixelProgram { get; init; }
 }
 
 // An export owns its device and sticky CPU recovery independently of interactive preview.
@@ -14,7 +15,7 @@ public sealed class ExportFrameRenderer : IFrameRenderer, IDisposable
 {
     private readonly PreviewRenderBackend backend;
     private readonly SharedFrameRenderer renderer;
-    private readonly FrameWarpBackend warp;
+    private readonly FrameWarpBackend warp, pixel;
     private long cpuFrames, gpuFrames;
     private ulong peakBytes;
     private string? fallback;
@@ -25,10 +26,10 @@ public sealed class ExportFrameRenderer : IFrameRenderer, IDisposable
         FrameWarpDeviceFactory? warpFactory = null)
     {
         backend = new(preference, compositorFactory);
-        warp = new(warpPreference, warpFactory);
-        renderer = new(decoder, projectPath, captions, logger, backend, warpBackend: warp);
+        warp = new(warpPreference, warpFactory); pixel = new(warpPreference);
+        renderer = new(decoder, projectPath, captions, logger, backend, warpBackend: warp, pixelBackend: pixel);
     }
-    public ExportCompositionStatistics Statistics => new(cpuFrames, gpuFrames, peakBytes, fallback) { Warp = warp.Statistics };
+    public ExportCompositionStatistics Statistics => new(cpuFrames, gpuFrames, peakBytes, fallback) { Warp = warp.Statistics, PixelProgram = pixel.Statistics };
     public async ValueTask<Result<RenderedVideoFrame>> RenderAsync(Project project, EvaluatedFrame frame, long frameIndex, CancellationToken token)
     {
         var result = await renderer.RenderAsync(project, frame, frameIndex, token);
@@ -48,5 +49,5 @@ public sealed class ExportFrameRenderer : IFrameRenderer, IDisposable
         // failure when a later identity frame selects the CPU fast path.
         if (state.FallbackReason is { } reason && !reason.StartsWith("Identity frame", StringComparison.Ordinal)) fallback = reason;
     }
-    public void Dispose() { try { backend.Dispose(); } finally { warp.Dispose(); } }
+    public void Dispose() { try { backend.Dispose(); } finally { try { warp.Dispose(); } finally { pixel.Dispose(); } } }
 }

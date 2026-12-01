@@ -41,6 +41,7 @@ public sealed record Clip(Guid Id, Guid MediaAssetId, long StartTicks, long Sour
     public int PlaybackRate { get; init; } = 1;
     public long? SourceDurationTicks { get; init; }
     public FrameWarp? FrameWarp { get; init; }
+    public string? PixelProgram { get; init; }
     public long SourceOutTicks => checked(SourceInTicks + (SourceDurationTicks ?? checked(DurationTicks * PlaybackRate)));
 }
 public sealed record Caption(Guid Id, long StartTicks, long DurationTicks, string Text, bool Enabled = true)

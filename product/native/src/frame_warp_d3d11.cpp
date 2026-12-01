@@ -16,7 +16,7 @@ constexpr char shader_source[]=R"hlsl(
 StructuredBuffer<uint> Source:register(t0);
 StructuredBuffer<uint> Depth:register(t1);
 StructuredBuffer<uint> Mask:register(t2);
-StructuredBuffer<double> Waves:register(t3);
+StructuredBuffer<uint> Waves:register(t3);
 RWStructuredBuffer<uint> Result:register(u0);
 cbuffer Parameters:register(b0) {
     uint Width,Height,Flags,Identity;
@@ -31,6 +31,37 @@ uint quantize(double v){
     if(exponent>=1031u)return 255u;
     return ((highBits&0xfffffu)|0x100000u)>>(20u-(exponent-1023u));
 }
+
+#define PIXEL_FN
+#define PIXEL_PRECISE precise
+#define PIXEL_EXTRA
+#define PIXEL_FLOOR(v) floor(v)
+#define PIXEL_SQRT(v) sqrt(v)
+#define PIXEL_WORD(i,k) Waves[(i)*8u+(k)]
+#define PIXEL_FLOAT(v) asfloat(v)
+#define PIXEL_SAMPLE(s,u,v,k) pixel_sample(s,u,v,k)
+uint pixel_image(uint slot,uint at) {return slot==0u?Source[at]:slot==1u?Depth[at]:Mask[at];}
+float pixel_sample(uint slot,float u,float v,uint ch) {
+    precise float x=clamp(u*float(Width)-0.5f,0.0f,float(Width-1u));
+    precise float y=clamp(v*float(Height)-0.5f,0.0f,float(Height-1u));
+    precise float nx=floor(x+0.5f),ny=floor(y+0.5f);
+    if(abs(x-nx)<=0.0009765625f)x=nx;
+    if(abs(y-ny)<=0.0009765625f)y=ny;
+    uint x0=uint(x),y0=uint(y),x1=min(x0+1u,Width-1u),y1=min(y0+1u,Height-1u);
+    precise float fx=x-float(x0),fy=y-float(y0);
+    if(fx==0.0f&&fy==0.0f)return float(channel(pixel_image(slot,y0*Width+x0),ch*8u))/255.0f;
+    uint at[4]={y0*Width+x0,y0*Width+x1,y1*Width+x0,y1*Width+x1};
+    precise float weights[4]={(1.0f-fx)*(1.0f-fy),fx*(1.0f-fy),(1.0f-fx)*fy,fx*fy};
+    precise float alpha=0.0f,color=0.0f;
+    for(uint j=0u;j<4u;++j){uint pixel=pixel_image(slot,at[j]);precise float a=float(channel(pixel,24u))*weights[j];alpha+=a;color+=float(channel(pixel,ch*8u))*a;}
+    precise float value=ch==3u?alpha/255.0f:alpha==0.0f?0.0f:color/alpha/255.0f;
+    return value;
+}
+
+)hlsl"
+#include "pixel_vm_hlsl.hpp"
+R"hlsl(
+double wave(uint at){return asdouble(Waves[at*2u],Waves[at*2u+1u]);}
 [numthreads(8,8,1)]
 void main(uint3 id:SV_DispatchThreadID){
     if(id.x>=Width||id.y>=Height)return;
@@ -42,7 +73,7 @@ void main(uint3 id:SV_DispatchThreadID){
     precise double d=(double)0;
     if((Flags&1u)!=0u)d=((double)channel(Depth[at],0)/(double)255-Origin)*Global;
     precise double local=(double)0;
-    if(LocalX!=0||LocalY!=0){uint col=id.x*2u,row=(Width+id.y)*2u;local=Waves[col]*Waves[row+1u]+Waves[col+1u]*Waves[row];}
+    if(LocalX!=0||LocalY!=0){uint col=id.x*2u,row=(Width+id.y)*2u;local=wave(col)*wave(row+1u)+wave(col+1u)*wave(row);}
     precise double dx=(double)Width*m*(DepthX*d+LocalX*local);
     precise double dy=(double)Height*m*(DepthY*d+LocalY*local);
     if(dx==0&&dy==0){Result[at]=Source[at];return;}
@@ -57,12 +88,17 @@ void main(uint3 id:SV_DispatchThreadID){
     if(a==0){Result[at]=0u;return;}
     Result[at]=quantize(r/a)|(quantize(g/a)<<8u)|(quantize(b/a)<<16u)|(quantize(a)<<24u);
 }
+[numthreads(8,8,1)]
+void pixel_main(uint3 id:SV_DispatchThreadID) {
+    if(id.x>=Width||id.y>=Height)return;
+    Result[id.y*Width+id.x]=pixel_execute(id.x,id.y,Width,Height,(uint)Origin,(uint)DepthX,(float)Global,Identity);
+}
 )hlsl";
 struct gpu_error {HRESULT value;};
 void check(HRESULT hr){if(FAILED(hr))throw gpu_error{hr};}
 }
 struct kn_frame_warp_gpu {
-    ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;ComPtr<ID3D11ComputeShader> shader;
+    ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;ComPtr<ID3D11ComputeShader> shader,pixel_shader;
     ComPtr<ID3D11Buffer> inputs[3],output,waves_buffer,constants,staging;
     ComPtr<ID3D11ShaderResourceView> views[4];ComPtr<ID3D11UnorderedAccessView> target;ComPtr<ID3D11Query> completion;
     std::vector<uint8_t> retained[3];std::vector<double> waves;
@@ -85,8 +121,8 @@ struct kn_frame_warp_gpu {
         if(kn_warp::payload(size,w,h)>budget)throw std::length_error("D3D11 frame warp exceeds payload budget.");
         clear_canvas();
         for(int i=0;i<3;++i){make_buffer(size,4,D3D11_BIND_SHADER_RESOURCE,inputs[i]);check(device->CreateShaderResourceView(inputs[i].Get(),nullptr,&views[i]));}
-        const UINT wave_bytes=static_cast<UINT>(w+h)*16;
-        make_buffer(wave_bytes,8,D3D11_BIND_SHADER_RESOURCE,waves_buffer);check(device->CreateShaderResourceView(waves_buffer.Get(),nullptr,&views[3]));
+        const UINT wave_bytes=std::max(static_cast<UINT>(w+h)*16,4096u);
+        make_buffer(wave_bytes,4,D3D11_BIND_SHADER_RESOURCE,waves_buffer);check(device->CreateShaderResourceView(waves_buffer.Get(),nullptr,&views[3]));
         make_buffer(size,4,D3D11_BIND_UNORDERED_ACCESS,output);check(device->CreateUnorderedAccessView(output.Get(),nullptr,&target));
         D3D11_BUFFER_DESC d{};d.ByteWidth=size;d.Usage=D3D11_USAGE_STAGING;d.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
         check(device->CreateBuffer(&d,nullptr,&staging));
@@ -128,18 +164,27 @@ int32_t KN_CALL kn_frame_warp_gpu_create(uint64_t budget,int32_t software,kn_fra
     catch(const std::bad_alloc&){return KN_OUT_OF_MEMORY;}
     catch(const std::exception& e){kn_warp::note(e.what());return KN_GPU_FAILURE;}
 }
-int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+static int32_t render_compute(kn_frame_warp_gpu* p,const kn_pixel_program* program,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
     uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t tick,uint8_t* output) noexcept {
     kn_warp::note("");
-    if(!p||!kn_warp::valid_gpu_input(source,depth,mask,size,width,height,parameters,tick,output))return KN_INVALID_ARGUMENT;
+    if(!p||!(program?kn_pixel::input(program,source,depth,mask,size,width,height,tick,output):kn_warp::valid_gpu_input(source,depth,mask,size,width,height,parameters,tick,output)))return KN_INVALID_ARGUMENT;
     if(p->poisoned){kn_warp::note("D3D11 warp device is disabled after a GPU failure.");return KN_GPU_FAILURE;}
     try {
-        p->canvas(width,height,size);auto constants=kn_warp::prepare(*parameters,width,height,tick,depth!=nullptr,mask!=nullptr,p->waves);
+        if(program&&!p->pixel_shader) {
+            ComPtr<ID3DBlob> compiled,errors;
+            auto hr=D3DCompile(shader_source,sizeof(shader_source)-1,"Kachinco.PixelProgram",nullptr,nullptr,"pixel_main","cs_5_0",D3DCOMPILE_IEEE_STRICTNESS|D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&compiled,&errors);
+            if(FAILED(hr)){if(errors)kn_warp::note(static_cast<const char*>(errors->GetBufferPointer()));check(hr);}
+            check(p->device->CreateComputeShader(compiled->GetBufferPointer(),compiled->GetBufferSize(),nullptr,&p->pixel_shader));
+        }
+        p->canvas(width,height,size);
+        p->waves.resize(std::max(static_cast<size_t>(width+height)*2,size_t(512)));
+        auto constants=program?kn_warp::program_constants(*program,tick,p->waves):kn_warp::prepare(*parameters,width,height,tick,depth!=nullptr,mask!=nullptr,p->waves);
+        constants.width=static_cast<uint32_t>(width);constants.height=static_cast<uint32_t>(height);
         const uint8_t* data[]={source,depth,mask};
         for(int i=0;i<3;++i)if(data[i]){auto& previous=p->retained[i];if(previous.size()!=size||std::memcmp(previous.data(),data[i],size)!=0){p->context->UpdateSubresource(p->inputs[i].Get(),0,nullptr,data[i],0,0);previous.assign(data[i],data[i]+size);}}
         p->context->UpdateSubresource(p->waves_buffer.Get(),0,nullptr,p->waves.data(),0,0);p->context->UpdateSubresource(p->constants.Get(),0,nullptr,&constants,0,0);
         ID3D11ShaderResourceView* views[]={p->views[0].Get(),p->views[1].Get(),p->views[2].Get(),p->views[3].Get()};ID3D11UnorderedAccessView* target=p->target.Get();ID3D11Buffer* cb=p->constants.Get();
-        p->context->CSSetShader(p->shader.Get(),nullptr,0);p->context->CSSetConstantBuffers(0,1,&cb);p->context->CSSetShaderResources(0,4,views);p->context->CSSetUnorderedAccessViews(0,1,&target,nullptr);
+        p->context->CSSetShader(program?p->pixel_shader.Get():p->shader.Get(),nullptr,0);p->context->CSSetConstantBuffers(0,1,&cb);p->context->CSSetShaderResources(0,4,views);p->context->CSSetUnorderedAccessViews(0,1,&target,nullptr);
         p->context->Dispatch((static_cast<UINT>(width)+7)/8,(static_cast<UINT>(height)+7)/8,1);
         ID3D11ShaderResourceView* empty[4]={};ID3D11UnorderedAccessView* no_target=nullptr;p->context->CSSetShaderResources(0,4,empty);p->context->CSSetUnorderedAccessViews(0,1,&no_target,nullptr);
         p->context->CopyResource(p->staging.Get(),p->output.Get());p->context->End(p->completion.Get());p->context->Flush();
@@ -151,4 +196,14 @@ int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* sou
     catch(const gpu_error& e){p->poisoned=true;std::snprintf(kn_warp::gpu_error,sizeof(kn_warp::gpu_error),"D3D11 frame warp failed (0x%08x).",static_cast<unsigned>(e.value));return KN_GPU_FAILURE;}
     catch(const std::bad_alloc&){p->poisoned=true;return KN_OUT_OF_MEMORY;}
     catch(const std::exception& e){p->poisoned=true;kn_warp::note(e.what());return KN_GPU_FAILURE;}
+}
+
+int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* p,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+    uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t tick,uint8_t* output) noexcept {
+    return render_compute(p,nullptr,source,depth,mask,size,width,height,parameters,tick,output);
+}
+int32_t KN_CALL kn_pixel_program_gpu_render(kn_frame_warp_gpu* gpu,const kn_pixel_program* program,const uint8_t* source,
+    const uint8_t* one,const uint8_t* two,uint32_t size,int32_t width,int32_t height,int64_t tick,uint8_t* output) noexcept {
+    if(!program)return KN_INVALID_ARGUMENT;
+    return render_compute(gpu,program,source,one,two,size,width,height,nullptr,tick,output);
 }

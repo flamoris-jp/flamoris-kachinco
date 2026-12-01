@@ -21,6 +21,7 @@ public static class KachincoMcpTools
         [nameof(ApplyCrossfade)] = typeof(ApplyCrossfade),
         [nameof(SetTextComposition)] = typeof(SetTextComposition),
         [nameof(SetClipFrameWarp)] = typeof(SetClipFrameWarp),
+        [nameof(SetClipPixelProgram)] = typeof(SetClipPixelProgram),
         [nameof(RegisterKineticText)] = typeof(RegisterKineticText),
         [nameof(RegisterMedia)] = typeof(RegisterMedia), [nameof(RelinkMedia)] = typeof(RelinkMedia),
         [nameof(SetSequenceDuration)] = typeof(SetSequenceDuration), [nameof(AddTrack)] = typeof(AddTrack),
@@ -139,7 +140,7 @@ public static class KachincoMcpTools
     public static IReadOnlyDictionary<string, bool> CommandDispositions => Commands.ToDictionary(p => p.Key, p => AllowedCommand(p.Value), StringComparer.Ordinal);
 
     private static bool AllowedCommand(Type type) => type.Name is
-        nameof(SetClipFrameWarp) or
+        nameof(SetClipPixelProgram) or nameof(SetClipFrameWarp) or
         nameof(RegisterKineticText) or nameof(SetTextComposition) or nameof(UnregisterMedia) or nameof(SetTitleImage) or nameof(ReserveTitleFrame) or nameof(ReleaseTitleFrame) or nameof(ApplyCrossfade) or
         nameof(AddClapper) or nameof(UpdateClapper) or nameof(DeleteClapper) or
         nameof(AddRecipe) or nameof(UpdateRecipe) or nameof(CreateSequence) or nameof(SetSequenceDuration) or
