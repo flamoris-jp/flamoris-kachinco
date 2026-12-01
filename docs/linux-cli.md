@@ -267,5 +267,6 @@ mean the LIME service has been installed or connected.
 
 `gpu warp-check` executes a bounded parity probe on a physical Vulkan GPU.
 `--warp-backend auto|cpu|gpu` is available on `render frame`, `export`, and `serve`.
-The Updater setting is `WARP_BACKEND` (default auto). Auto uses CPU on failure;
+The Updater service uses the entrypoint default `auto`, retaining the settings keys
+from 0.1.5. No new required template variable is introduced. Auto uses CPU on failure;
 GPU mode requires a working device. See [backend contracts and metrics](frame-warp.md#gpu-selection-and-evidence).

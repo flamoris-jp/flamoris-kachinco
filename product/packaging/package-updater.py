@@ -27,13 +27,12 @@ def package(image, image_id, revision, output):
         dict(key='HUB_TOKEN', label='Hub connector credential', default='', secret=True, required=True, kind='url_password'),
         dict(key='PERMISSION', label='MCP permission (edit/readOnly)', default='edit'),
         dict(key='ENCODER', label='Video encoder (vaapi/auto/cpu)', default='vaapi'),
-        dict(key='WARP_BACKEND', label='Image warp backend (auto/cpu/gpu)', default='auto'),
         dict(key='DRM_RENDER_NODE', label='GPU render device (empty for CPU)', default='/dev/dri/renderD128'),
         dict(key='MEDIA_ROOT', label='Existing media directory (read-only)', default='', required=True),
     ]
     runtime = ('KACHINCO_PORT=${PORT}\nKACHINCO_HUB_ENDPOINT=${HUB_ENDPOINT}\n'
                'KACHINCO_HUB_TOKEN=${HUB_TOKEN}\nKACHINCO_PERMISSION=${PERMISSION}\n'
-               'KACHINCO_WARP_BACKEND=${WARP_BACKEND}\nKACHINCO_ENCODER=${ENCODER}\nKACHINCO_DRM_RENDER_NODE=${DRM_RENDER_NODE}\n')
+               'KACHINCO_ENCODER=${ENCODER}\nKACHINCO_DRM_RENDER_NODE=${DRM_RENDER_NODE}\n')
     recipe = dict(application_id=release['application_id'], release=version, platform=release['platform'],
                   compatible_from=release['compatible_from'], dependencies={}, settings=settings,
                   downloads={'image.tar': dict(url=url, digest=digest)}, generated={'runtime.env': runtime},
