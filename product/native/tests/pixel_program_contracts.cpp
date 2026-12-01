@@ -46,6 +46,17 @@ int main() {
     bad=d;bad["inputs"]={"not-a-guid"};make(bad,false);
     bad=d;bad["code"]={{7,0,0,0,0,0,0,0}};make(bad,false);
     bad=d;bad["code"]={{255,0,0,0,0,0,0,0}};make(bad,false);
+    auto large=d;large["code"]=json::array();
+    for(int i=0;i<128;++i)large["code"].push_back(d["code"][0]);
+    p=make(large);
+    CHECK(kn_pixel_program_rows(p,cpu.data(),source.data(),nullptr,nullptr,4096u*4096u*4u,4096,4096,0,0,1)==KN_INVALID_ARGUMENT);
+    kn_pixel_program_destroy(p);
+    if(status==KN_OK) {
+        CHECK(kn_frame_warp_gpu_create(1024,1,&gpu)==KN_OK);p=make(d);
+        CHECK(kn_pixel_program_gpu_render(gpu,p,source.data(),nullptr,nullptr,size,w,h,0,actual.data())==KN_GPU_BUDGET);
+        CHECK(kn_frame_warp_gpu_bytes(gpu)<=1024);
+        kn_pixel_program_destroy(p);kn_frame_warp_gpu_destroy(gpu);
+    }
     CHECK(kn_pixel_program_create(nullptr,0,&p)==KN_INVALID_ARGUMENT&&p==nullptr);
     kn_pixel_program_destroy(nullptr);
 }

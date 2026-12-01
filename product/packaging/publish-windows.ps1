@@ -66,4 +66,4 @@ Copy-Item (Join-Path $repositoryRoot 'staging/windows-native-phase2.md') (Join-P
 foreach ($required in @('BUILD-INFO.txt', 'START-HERE.md', 'NATIVE-ACCEPTANCE.md', 'licenses/Kachinco-LICENSE', 'licenses/nlohmann-json-LICENSE.MIT')) {
     if (-not (Test-Path -LiteralPath (Join-Path $bundle $required) -PathType Leaf)) { throw "Missing notice/provenance: $required" }
 }
-Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths (@('recipe-worker.py', 'kinetai/recipe-worker.py', 'Scripting/host.py', 'Scripting/guest.py', 'kinetai/Scripting/host.py', 'kinetai/Scripting/guest.py') + $runtimeSourcePaths)
+Complete-PortablePackage -PackageRoot $bundle -RepositoryRoot $repositoryRoot -AllowedSourcePaths (@('recipe-worker.py', 'kinetai/recipe-worker.py', 'Scripting/host.py', 'Scripting/guest.py', 'Scripting/pixel_api.py', 'kinetai/Scripting/host.py', 'kinetai/Scripting/guest.py', 'kinetai/Scripting/pixel_api.py') + $runtimeSourcePaths)

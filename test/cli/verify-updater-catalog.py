@@ -13,8 +13,51 @@ import tempfile
 import time
 import urllib.request
 from string import Template
+import uuid
 
 from flamoris_updater_adapters.managed import Catalog, Manager, Start
+
+
+def verify_pixel_program(container, projects):
+    """Exercise the shipped WASI builder, native edit and real decoded export."""
+    def cli(*arguments):
+        result = subprocess.run(['docker', 'exec', container, '/app/kachinco', *map(str, arguments)],
+                                check=True, capture_output=True, text=True, timeout=120)
+        return json.loads(result.stdout)
+
+    subprocess.run(['docker', 'exec', container, 'ffmpeg', '-v', 'error', '-f', 'lavfi',
+                    '-i', 'testsrc2=s=32x32', '-frames:v', '1', '-threads', '1',
+                    '/data/projects/pixel-source.png'], check=True, timeout=30)
+    cli('project', 'new', '--duration', '0.1', '--output', '/data/projects/pixel-base.fkproj')
+    cli('media', 'import', '/data/projects/pixel-base.fkproj', '--source', '/data/projects/pixel-source.png',
+        '--output', '/data/projects/pixel-import.fkproj')
+    project = cli('project', 'info', '/data/projects/pixel-import.fkproj')['project']['project']
+    seq, asset = project['sequences'][0]['id'], project['assets'][0]['id']
+    track, clip = str(uuid.uuid4()), str(uuid.uuid4())
+    edits = {'commands': [dict(type='AddTrack', sequenceId=seq, trackId=track, name='Pixel', kind='Video'),
+        dict(type='InsertClip', sequenceId=seq, trackId=track, clip=dict(id=clip, mediaAssetId=asset,
+            startTicks='0', sourceInTicks='0', durationTicks='3528000', enabled=True,
+            appearance=dict(transform=dict(x=0, y=0, scaleX=1, scaleY=1, rotationDegrees=0), opacity=1, blend='Normal'),
+            audio=dict(gain=1, muted=False)))]}
+    (projects / 'pixel-edits.json').write_text(json.dumps(edits))
+    (projects / 'pixel-inputs.json').write_text('{}')
+    (projects / 'pixel-source.py').write_text(
+        'def build(inputs):\n'
+        '    p = pixels()\n'
+        '    uv = p.uv\n'
+        '    wave = p.sin(uv.y * 18 + p.time * 2) * 0.02\n'
+        '    return p.program(p.sample(p.rgba(uv.x + wave, uv.y, 0, 0)))\n')
+    cli('edit', 'apply', '/data/projects/pixel-import.fkproj', '--commands', '/data/projects/pixel-edits.json',
+        '--output', '/data/projects/pixel-insert.fkproj')
+    cli('script', 'run', '--kind', 'pixel', '--source', '/data/projects/pixel-source.py',
+        '--inputs', '/data/projects/pixel-inputs.json', '--output', '/data/projects/pixel-document.json')
+    cli('script', 'apply', '/data/projects/pixel-insert.fkproj', '--document', '/data/projects/pixel-document.json',
+        '--sequence', seq, '--clip', clip, '--output', '/data/projects/pixel-effect.fkproj')
+    assert json.loads((projects / 'pixel-effect.fkproj').read_text())['schemaVersion'] == 11
+    result = cli('export', '/data/projects/pixel-effect.fkproj', '--output', '/data/exports/pixel-acceptance.mp4',
+                 '--encoder', 'cpu', '--warp-backend', 'cpu')
+    stats = result['metrics']['composition']['pixelProgram']
+    assert int(stats['cpuEvaluations']) == 3 and int(stats['gpuEvaluations']) == 0, stats
 
 
 def verify(catalog_path, install=False):
@@ -75,6 +118,7 @@ def verify(catalog_path, install=False):
                 subprocess.run(['docker', 'exec', container, '/app/kachinco', 'export',
                                 '/data/projects/acceptance.fkproj', '--output', '/data/exports/acceptance.mp4'], check=True, timeout=60)
                 assert (root / 'apps' / recipe.application_id / 'exports/acceptance.mp4').is_file()
+                verify_pixel_program(container, project.parent)
                 # Opt-in workspace config uses exactly the same retained mounts.
                 # This checks entrypoint wiring/UID/config persistence, not NAS acceptance.
                 workspace_root = project.parent / 'workspace'

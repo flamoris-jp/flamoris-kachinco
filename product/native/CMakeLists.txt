@@ -15,7 +15,7 @@ target_include_directories(kachinco_native PUBLIC include PRIVATE "${CMAKE_CURRE
 # One trusted VM source is compiled by C++, GLSL and the embedded HLSL compiler.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pixel_vm.inc")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/pixel_vm.inc" PIXEL_VM)
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pixel_vm_hlsl.hpp" "R\"pixel(${PIXEL_VM})pixel\"")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pixel_vm_hlsl.hpp" CONTENT "R\"pixel(${PIXEL_VM})pixel\"")
 target_compile_definitions(kachinco_native PRIVATE KN_BUILD)
 set_target_properties(kachinco_native PROPERTIES OUTPUT_NAME "Kachinco.Native.Runtime" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(MSVC)
