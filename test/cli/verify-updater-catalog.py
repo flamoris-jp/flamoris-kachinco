@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+from string import Template
 
 from flamoris_updater_adapters.managed import Catalog, Manager, Start
 
@@ -49,6 +50,10 @@ def verify(catalog_path, install=False):
                 port = available.getsockname()[1]
         values = dict(PORT=str(port), HUB_ENDPOINT='wss://127.0.0.1:9/desktop/kachinco-ci',
                       HUB_TOKEN=secrets.token_urlsafe(32), PERMISSION='edit', MEDIA_ROOT=str(media), ENCODER='cpu', DRM_RENDER_NODE='')
+        # Existing installations retain only their recorded 0.1.5 settings.
+        # Fresh-install default expansion must not conceal an upgrade-only failure.
+        for template in recipe.generated.values():
+            Template(template).substitute(values)
         job = manager.start('install', Start(application_id=recipe.application_id, release=recipe.release,
                             request_key='cli-repository-acceptance', settings=values))
         try:
