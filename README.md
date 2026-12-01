@@ -108,6 +108,14 @@ Some capabilities have explicit boundaries:
 
 The full engineering status and outstanding acceptance evidence live in [PROGRESS.md](PROGRESS.md), [the roadmap](docs/roadmap.md), and [Windows creation-workflow acceptance](staging/windows-creation-workflow.md).
 
+## Frame-evaluated image warp / 深度・マスク変形
+
+[Depth parallax and masked warp](docs/frame-warp.md) can store source/map IDs and
+a small motion descriptor instead of RGBA frame packs. Native CPU reference plus optional D3D11/Vulkan compute, with shared history,
+conditional schema 10, MCP/CLI application and preview/export. GPU preferences,
+actual-device metrics and same-frame CPU recovery are documented in the guide.
+Physical LIME/Windows artwork/performance acceptance remains separate.
+
 ## Editing notes / 編集メモ
 
 Timed production directions can be placed on gold M tracks, moved/trimmed like captions,

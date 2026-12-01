@@ -1,0 +1,46 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,binding=0) readonly buffer Source {uint source[];};
+layout(std430,binding=1) readonly buffer Depth {uint depth[];};
+layout(std430,binding=2) readonly buffer Mask {uint mask[];};
+layout(std430,binding=3) writeonly buffer Output {uint result[];};
+layout(std430,binding=4) readonly buffer Waves {double waves[];};
+layout(push_constant) uniform Parameters {
+    uint width,height,flags,identity;
+    double origin,depthX,depthY,localX,localY,global;
+} p;
+uint channel(uint v,uint shift) {return (v>>shift)&255u;}
+uint quantize(double v) {return uint(clamp(floor(v+0.5),0.0,255.0));}
+void main() {
+    uvec2 id=gl_GlobalInvocationID.xy;
+    if(id.x>=p.width||id.y>=p.height)return;
+    uint at=id.y*p.width+id.x;
+    if(p.identity!=0u){result[at]=source[at];return;}
+    precise double m=1.0;
+    if((p.flags&2u)!=0u)m=(double(channel(mask[at],0))/255.0)*(double(channel(mask[at],24))/255.0);
+    if(m==0.0){result[at]=source[at];return;}
+    precise double d=0.0;
+    if((p.flags&1u)!=0u)d=(double(channel(depth[at],0))/255.0-p.origin)*p.global;
+    precise double local=0.0;
+    if(p.localX!=0.0||p.localY!=0.0) {
+        uint col=id.x*2u,row=(p.width+id.y)*2u;
+        local=waves[col]*waves[row+1u]+waves[col+1u]*waves[row];
+    }
+    precise double dx=double(p.width)*m*(p.depthX*d+p.localX*local);
+    precise double dy=double(p.height)*m*(p.depthY*d+p.localY*local);
+    if(dx==0.0&&dy==0.0){result[at]=source[at];return;}
+    precise double x=clamp(double(id.x)-dx,0.0,double(p.width-1u));
+    precise double y=clamp(double(id.y)-dy,0.0,double(p.height-1u));
+    uint x0=uint(x),y0=uint(y),x1=min(x0+1u,p.width-1u),y1=min(y0+1u,p.height-1u);
+    precise double fx=x-double(x0),fy=y-double(y0);
+    double weights[4]=double[4]((1.0-fx)*(1.0-fy),fx*(1.0-fy),(1.0-fx)*fy,fx*fy);
+    uint pixels[4]=uint[4](source[y0*p.width+x0],source[y0*p.width+x1],source[y1*p.width+x0],source[y1*p.width+x1]);
+    precise double a=0.0,r=0.0,g=0.0,b=0.0;
+    for(int i=0;i<4;++i) {
+        precise double alpha=double(channel(pixels[i],24))*weights[i];
+        a+=alpha;r+=double(channel(pixels[i],0))*alpha;g+=double(channel(pixels[i],8))*alpha;b+=double(channel(pixels[i],16))*alpha;
+    }
+    if(a==0.0){result[at]=0u;return;}
+    result[at]=quantize(r/a)|(quantize(g/a)<<8u)|(quantize(b/a)<<16u)|(quantize(a)<<24u);
+}

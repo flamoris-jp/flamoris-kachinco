@@ -3,7 +3,11 @@ using System.Collections.Immutable;
 namespace Kachinco.Core;
 
 public sealed record EvaluatedVideoLayer(Guid TrackId, Guid ClipId, Guid MediaAssetId,
-    long SourceTicks, ClipAppearance Appearance);
+    long SourceTicks, ClipAppearance Appearance)
+{
+    public FrameWarp? FrameWarp { get; init; }
+    public long WarpSourceTicks { get; init; }
+}
 public sealed record EvaluatedAudio(Guid TrackId, Guid ClipId, Guid MediaAssetId, long SourceTicks, double Gain);
 public sealed record EvaluatedCaption(Guid TrackId, Guid CaptionId, string Text)
 { public CaptionStyle? Style { get; init; } }
@@ -91,7 +95,8 @@ public sealed class TimelineEvaluator : IDisposable
             {
                 var a = value.Appearance;
                 video.Add(new(id.TrackId,id.Clip!.Id,id.Clip.MediaAssetId,Project.Assets.First(asset => asset.Id == id.Clip.MediaAssetId).Kind == MediaKind.Image ? 0 : value.SourceStart,
-                    new(new(a.X,a.Y,a.ScaleX,a.ScaleY,a.Rotation),a.Opacity,(BlendMode)a.Blend)));
+                    new(new(a.X,a.Y,a.ScaleX,a.ScaleY,a.Rotation),a.Opacity,(BlendMode)a.Blend))
+                    { FrameWarp = id.Clip.FrameWarp, WarpSourceTicks = id.Clip.FrameWarp is null ? 0 : value.SourceStart });
             }
             else if (value.Kind == 1) audio.Add(new(id.TrackId,id.Clip!.Id,id.Clip.MediaAssetId,Project.Assets.First(asset => asset.Id == id.Clip.MediaAssetId).Kind == MediaKind.Image ? 0 : value.SourceStart,value.Gain));
             else if (value.Kind == 2) captions.Add(new(id.TrackId,id.Caption!.Id,id.Caption.Text) { Style = id.Caption.Style });

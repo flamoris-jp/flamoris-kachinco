@@ -1,5 +1,5 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
-RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ make pkg-config libcairo2-dev libpango1.0-dev fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ make pkg-config libcairo2-dev libpango1.0-dev libvulkan-dev glslang-tools fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 RUN dotnet publish product/Kachinco.Cli/Kachinco.Cli.csproj -c Release -r linux-x64 --self-contained true -m:1 -o /publish
@@ -7,11 +7,11 @@ RUN dotnet publish product/Kachinco.Cli/Kachinco.Cli.csproj -c Release -r linux-
 FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libicu74 libstdc++6 libssl3t64 zlib1g ffmpeg python3 \
-    libpango-1.0-0 libpangocairo-1.0-0 libcairo2 fonts-noto-cjk mesa-va-drivers libva2 vainfo \
+    libpango-1.0-0 libpangocairo-1.0-0 libcairo2 fonts-noto-cjk mesa-va-drivers libva2 vainfo libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --home-dir /home/kachinco kachinco
 WORKDIR /app
-LABEL org.opencontainers.image.title="flamoris-kachinco-cli" org.opencontainers.image.version="0.1.5"
+LABEL org.opencontainers.image.title="flamoris-kachinco-cli" org.opencontainers.image.version="0.1.6"
 COPY --from=build /publish/ /app/
 COPY product/packaging/updater-entrypoint.py /app/updater-entrypoint.py
 COPY product/packaging/install-script-runtime.py /tmp/install-script-runtime.py

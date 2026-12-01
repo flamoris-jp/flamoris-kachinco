@@ -45,6 +45,9 @@ public sealed class ClipDownloadStore : IDisposable
         public long Duration { get; } = duration;
         public string SourcePath { get; } = sourcePath;
         public string Stamp { get; } = stamp;
+        public IReadOnlyDictionary<string, string> InputStamps { get; } = MediaReferenceResolver.Inspect(project, projectPath)
+            .Where(p => p.ResolvedPath is not null).Select(p => p.ResolvedPath!).Distinct()
+            .ToDictionary(p => p, PreviewContext.FileStamp);
         public DateTimeOffset Touched { get; set; } = now;
         public CancellationTokenSource Cancellation { get; } = new();
         public Task Completion { get; set; } = Task.CompletedTask;
@@ -88,9 +91,13 @@ public sealed class ClipDownloadStore : IDisposable
         // assets/track. Title metadata remains on the original authoring sequence.
         var isolated = sequence with { Tracks = [track with { Enabled = track.Enabled || input.InspectDisabled, Clips = [clip], Captions = [] }],
             TitleImage = null, TitleSlot = null, Clappers = [], Recipes = [] };
-        var isolatedProject = project with { Assets = [asset with { Provenance = null }], Sequences = [isolated] };
+        var needed = PreviewContext.VideoMediaIds(asset.Id, clip.FrameWarp).ToHashSet();
+        var isolatedProject = project with { Assets = [.. project.Assets.Where(a => needed.Contains(a.Id))
+            .Select(a => a with { Provenance = null })], Sequences = [isolated] };
         var errors = ProjectValidator.Validate(isolatedProject);
         if (!errors.IsEmpty) throw new McpFault(errors[0].Code);
+        if (MediaReferenceResolver.Inspect(isolatedProject, projectPath).Any(p => !p.IsAvailable))
+            throw new McpFault("MEDIA_MISSING");
         lock (gate)
         {
             Demand(); Expire();
@@ -139,10 +146,11 @@ public sealed class ClipDownloadStore : IDisposable
         var current = job is { } value && value.Id == id ? value : throw new McpFault("download_not_found");
         string? error = current.Document != document ? McpErrors.StaleDocument :
             current.Snapshot.Revision != snapshot.Revision || current.ProjectPath != path ? McpErrors.StaleRevision :
-            PreviewContext.FileStamp(current.SourcePath) != current.Stamp ? "source_changed" : null;
+            InputsChanged(current) ? "source_changed" : null;
         if (error is not null) { Retire(current); throw new McpFault(error); }
         current.Touched = clock.GetUtcNow(); return current;
     }
+    private static bool InputsChanged(Job value) => value.InputStamps.Any(p => PreviewContext.FileStamp(p.Key) != p.Value);
     private static object Describe(Job value) => new { downloadId = value.Id, state = value.State,
         error = value.Error, metadata = value.Metadata, chunkBytes = MaximumChunkBytes,
         maximumDurationTicks = Text(MaximumDurationTicks), maximumFileBytes = Text(MaximumFileBytes), expiresAfterSeconds = 600 };
@@ -179,7 +187,7 @@ public sealed class ClipDownloadStore : IDisposable
             }
             finally { (decoder as IDisposable)?.Dispose(); }
             token.ThrowIfCancellationRequested();
-            if (PreviewContext.FileStamp(current.SourcePath) != current.Stamp) throw new InvalidDataException("source_changed");
+            if (InputsChanged(current)) throw new InvalidDataException("source_changed");
             long size = new FileInfo(path).Length;
             if (size is < 1 or > MaximumFileBytes) throw new InvalidDataException("download_size_limit");
             string digest;

@@ -88,6 +88,14 @@ queries currently return inline JSON. Use CLI for large compositions/pixel packs
 until chunked result/apply transport is delivered; only small read-only MCP
 requests are covered by the current integration test.
 
+## Frame-evaluated displacement
+
+For still-image depth parallax and masked local displacement, use the
+[frame-warp descriptor](frame-warp.md) through `SetClipFrameWarp` rather than
+materializing a full RGBA frame pack. Python may generate the small descriptor
+with the existing `data` domain; native preview/export evaluates each frame.
+The bounded CPU primitive does not introduce arbitrary per-frame Python/shaders.
+
 ## Pixel processing
 
 The same `effect`/`transition` runner accepts `{format:"kachinco-script-frames",

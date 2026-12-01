@@ -37,11 +37,12 @@ public static class Program
                 media relink movie.fkproj --asset UUID --source media.mp4 --output edited.fkproj
                 edit apply movie.fkproj --commands edits.json --output edited.fkproj
                 render frame movie.fkproj --time 1.5 --output frame.png [--sequence UUID]
-                export movie.fkproj --output movie.mp4 [--sequence UUID] [--encoder cpu|auto|vaapi] [--vaapi-device /dev/dri/renderD128]
+                export movie.fkproj --output movie.mp4 [--sequence UUID] [--encoder cpu|auto|vaapi] [--warp-backend auto|cpu|gpu] [--vaapi-device /dev/dri/renderD128]
                 serve --project movie.fkproj --hub-endpoint wss://host/desktop/kachinco-lime --credential-file token --permission edit|readOnly --output-root directory
                 serve --workspace-config workspace.json --hub-endpoint wss://host/desktop/kachinco-lime --credential-file token --permission edit|readOnly
                 catalog
                 gpu check [--vaapi-device /dev/dri/renderD128]
+                gpu warp-check
                 kinetai new --text "Lyrics" --output text.ktproj [--duration 5 --width 1280 --height 720]
                 kinetai import-glyph bundle/manifest.json --output text.ktproj [--untimed-duration 5 --width 1280 --height 720]
                 kinetai validate text.ktproj
@@ -65,6 +66,12 @@ public static class Program
             using var catalog = new HeadlessSession(Path.Combine(Path.GetTempPath(), "catalog.fkproj"), outputRoot: Path.GetTempPath());
             Write(catalog.Boundary.DescribeCatalog()); return 0;
         }
+        if (args is ["gpu", "warp-check"])
+        {
+            var probe = FrameWarpGpuProbe.Run(token);
+            Write(probe);
+            return probe.Available ? 0 : 1;
+        }
         if (args.Length >= 2 && args[0] == "gpu" && args[1] == "check")
         {
             var options = Options.Parse(args[2..], "vaapi-device");
@@ -75,7 +82,7 @@ public static class Program
         }
         if (args[0] == "serve")
         {
-            string[] keys = ["project", "hub-endpoint", "credential-file", "permission", "output-root", "encoder", "vaapi-device", "workspace-config"];
+            string[] keys = ["project", "hub-endpoint", "credential-file", "permission", "output-root", "encoder", "vaapi-device", "workspace-config", "warp-backend"];
             Options service;
             if (args is ["serve", "--config", var configPath])
             {
@@ -99,8 +106,8 @@ public static class Program
         string[] allowed = command switch {
             "project new" => ["output", "name", "width", "height", "duration"], "project info" or "project validate" => ["json"],
             "media import" => ["source", "output"], "media relink" => ["asset", "source", "output"],
-            "edit apply" => ["commands", "output"], "render frame" => ["time", "output", "sequence"],
-            "export" => ["output", "sequence", "encoder", "vaapi-device"], _ => throw new ArgumentException("Unknown command.") };
+            "edit apply" => ["commands", "output"], "render frame" => ["time", "output", "sequence", "warp-backend"],
+            "export" => ["output", "sequence", "encoder", "vaapi-device", "warp-backend"], _ => throw new ArgumentException("Unknown command.") };
         var o = Options.Parse(args, allowed);
         if (command == "project new")
         {
@@ -170,7 +177,7 @@ public static class Program
             var ext = Path.GetExtension(destination).ToLowerInvariant();
             string format = ext is ".jpg" or ".jpeg" ? "jpeg" : ext == ".png" ? "png" : throw new ArgumentException("Frame output must be .png or .jpg.");
             long ticks = TimelineTime.SecondsToTicks(decimal.Parse(o.Require("time"), CultureInfo.InvariantCulture));
-            var bytes = await CliOperations.FrameAsync(project, projectPath, sequence.Id, ticks, format, token);
+            var bytes = await CliOperations.FrameAsync(project, projectPath, sequence.Id, ticks, format, token, CliOperations.WarpPreference(o.Get("warp-backend")));
             await CliOperations.PublishAsync(destination, bytes, token); Write(new { output = destination, bytes = bytes.Length }); return 0;
         }
         var encoding = CliOperations.Encoding(o.Get("encoder"), o.Get("vaapi-device"));
@@ -180,7 +187,7 @@ public static class Program
         try
         {
             var result = await CliOperations.ExportAsync(snapshot, projectPath,
-                new(Guid.NewGuid(), sequence.Id, tempOutput, ExportPreset.YoutubeH264AacMp4, snapshot.Revision), new StderrProgress(), token, encoding);
+                new(Guid.NewGuid(), sequence.Id, tempOutput, ExportPreset.YoutubeH264AacMp4, snapshot.Revision), new StderrProgress(), token, encoding, CliOperations.WarpPreference(o.Get("warp-backend")));
             token.ThrowIfCancellationRequested();
             if (result.Stage == ExportStage.Completed) { File.Move(tempOutput, destination, false); result = result with { OutputPath = Path.GetFullPath(destination) }; }
             Write(result); return result.Stage == ExportStage.Completed ? 0 : 1;
@@ -207,7 +214,7 @@ public static class Program
             throw new UnauthorizedAccessException("Configure a nonempty connector credential in the private credential file.");
         workspace?.Prepare();
         using var host = new HeadlessSession(project, writable: true, autosave: permission == McpPermission.Edit, outputRoot: root,
-            encoding: CliOperations.Encoding(o.Get("encoder"), o.Get("vaapi-device")), workspace: workspace);
+            encoding: CliOperations.Encoding(o.Get("encoder"), o.Get("vaapi-device")), workspace: workspace, warpPreference: CliOperations.WarpPreference(o.Get("warp-backend")));
         await host.LoadAsync(token, createIfMissing: workspace is not null && permission == McpPermission.Edit);
         var grant = await host.Boundary.EnableAsync(permission, token);
         var provider = new HubConnectionProvider(settings, host.Boundary, grant, async ct => (await ReadBoundedAsync(credentialFile, 4096, ct)).Trim());

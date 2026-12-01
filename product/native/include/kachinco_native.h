@@ -42,8 +42,27 @@ extern "C" {
 #define KN_CAP_EDIT_NOTES UINT64_C(1048576)
 #define KN_CAP_SCRIPT_OUTLINES UINT64_C(4194304)
 #define KN_CAP_KINETIC_REGISTRATION UINT64_C(8388608)
+#define KN_CAP_FRAME_WARP UINT64_C(16777216)
+#define KN_CAP_FRAME_WARP_GPU UINT64_C(33554432)
 #define KN_CAP_KINETIC_DEFORMATION UINT64_C(2097152)
 #define KN_TICKS_PER_SECOND INT64_C(35280000)
+typedef struct kn_frame_warp {
+    double depth_origin,depth_x,depth_y,local_x,local_y,spatial_x,spatial_y,frequency_hz,phase_turns;
+} kn_frame_warp;
+/* Same-sized straight-alpha RGBA8 buffers; output must not alias any input.
+   depth/mask may be null; caller owns size bytes for each non-null input. */
+KN_API int32_t KN_CALL kn_frame_warp_rows(uint8_t* output,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+    uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t source_tick,
+    int32_t first_row,int32_t row_count) KN_NOEXCEPT;
+typedef struct kn_frame_warp_gpu kn_frame_warp_gpu;
+/* software=1 selects WARP/lavapipe for correctness tests, never for Auto GPU use. */
+KN_API int32_t KN_CALL kn_frame_warp_gpu_create(uint64_t budget,int32_t software,kn_frame_warp_gpu** output) KN_NOEXCEPT;
+KN_API void KN_CALL kn_frame_warp_gpu_destroy(kn_frame_warp_gpu* gpu) KN_NOEXCEPT;
+KN_API const char* KN_CALL kn_frame_warp_gpu_diagnostic(void) KN_NOEXCEPT;
+KN_API const char* KN_CALL kn_frame_warp_gpu_device(const kn_frame_warp_gpu* gpu) KN_NOEXCEPT;
+KN_API uint64_t KN_CALL kn_frame_warp_gpu_bytes(const kn_frame_warp_gpu* gpu) KN_NOEXCEPT;
+KN_API int32_t KN_CALL kn_frame_warp_gpu_render(kn_frame_warp_gpu* gpu,const uint8_t* source,const uint8_t* depth,const uint8_t* mask,
+    uint32_t size,int32_t width,int32_t height,const kn_frame_warp* parameters,int64_t source_tick,uint8_t* output) KN_NOEXCEPT;
 #define KN_OK INT32_C(0)
 #define KN_INVALID_ARGUMENT INT32_C(1)
 #define KN_ABI_MISMATCH INT32_C(2)

@@ -40,6 +40,7 @@ public sealed record Clip(Guid Id, Guid MediaAssetId, long StartTicks, long Sour
     public long EndTicks => checked(StartTicks + DurationTicks);
     public int PlaybackRate { get; init; } = 1;
     public long? SourceDurationTicks { get; init; }
+    public FrameWarp? FrameWarp { get; init; }
     public long SourceOutTicks => checked(SourceInTicks + (SourceDurationTicks ?? checked(DurationTicks * PlaybackRate)));
 }
 public sealed record Caption(Guid Id, long StartTicks, long DurationTicks, string Text, bool Enabled = true)
@@ -67,6 +68,11 @@ public sealed record VolumePoint(Guid Id, long Tick, double Multiplier);
 public enum VisualProperty { X, Y, ScaleX, ScaleY, RotationDegrees, Opacity }
 public sealed record PropertyPoint(Guid Id, long Tick, double Value);
 public sealed record PropertyCurve(VisualProperty Property, ImmutableArray<PropertyPoint> Points);
+
+// ADR 0036: source-time displacement, amplitudes as fractions of the render canvas.
+public sealed record FrameWarp(Guid? DepthAssetId, Guid? MaskAssetId, double DepthOrigin,
+    double DepthX, double DepthY, double LocalX, double LocalY,
+    double SpatialX, double SpatialY, double FrequencyHz, double PhaseTurns);
 
 public enum DiagnosticSeverity { Error, Warning, Info }
 public sealed record Diagnostic(string Code, DiagnosticSeverity Severity, string Message,

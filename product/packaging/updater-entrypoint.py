@@ -23,12 +23,25 @@ def main():
     endpoint = os.environ['KACHINCO_HUB_ENDPOINT']
     permission = os.environ.get('KACHINCO_PERMISSION', 'edit')
     encoder = os.environ.get('KACHINCO_ENCODER', 'vaapi')
+    warp_backend = os.environ.get('KACHINCO_WARP_BACKEND', 'auto')
+    if warp_backend not in ('auto', 'cpu', 'gpu'):
+        raise ValueError('Invalid warp backend')
     device = os.environ.get('KACHINCO_DRM_RENDER_NODE', '/dev/dri/renderD128') or '/dev/dri/renderD128'
     credential = os.environ.pop('KACHINCO_HUB_TOKEN', '')
     if not credential or len(credential) > 4096 or any(ord(c) < 32 for c in credential):
         raise ValueError('Configure a nonempty private Hub connector credential')
     if encoder == 'vaapi':
         subprocess.run([binary, 'gpu', 'check', '--vaapi-device', device], check=True, timeout=20)
+    warp_probe = None
+    if warp_backend != 'cpu':
+        probe = subprocess.run([binary, 'gpu', 'warp-check'], capture_output=True, text=True, timeout=20)
+        try:
+            warp_probe = json.loads(probe.stdout)
+        except ValueError:
+            warp_probe = {'available': False, 'reason': 'GPU warp probe did not return diagnostics'}
+        print(json.dumps({'event': 'warp_gpu_probe', 'result': warp_probe}), flush=True)
+        if warp_backend == 'gpu' and (probe.returncode or not warp_probe.get('available')):
+            raise RuntimeError('GPU warp is required but the physical GPU probe failed')
     if os.path.lexists(workspace):
         storage_args = ['--workspace-config', str(workspace)]
     else:
@@ -47,7 +60,7 @@ def main():
                 return
             alive = ready.is_set() and child is not None and child.poll() is None and not stopping.is_set()
             body = json.dumps({'status': 'ready' if alive else 'starting',
-                               'hubReadiness': 'verify separately through Hub'}).encode()
+                               'hubReadiness': 'verify separately through Hub', 'startupWarpProbe': warp_probe}).encode()
             self.send_response(200 if alive else 503)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
@@ -67,7 +80,7 @@ def main():
         credential = None
         child = subprocess.Popen([binary, 'serve', *storage_args,
                                   '--hub-endpoint', endpoint, '--credential-file', str(token), '--permission', permission,
-                                  '--encoder', encoder, '--vaapi-device', device],
+                                  '--encoder', encoder, '--vaapi-device', device, '--warp-backend', warp_backend],
                                  stdout=subprocess.PIPE, text=True)
 
         def forward_output():

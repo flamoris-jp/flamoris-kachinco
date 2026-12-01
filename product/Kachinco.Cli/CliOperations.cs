@@ -23,10 +23,12 @@ public static class CliOperations
         if (missing.Length != 0) throw new InvalidDataException("MEDIA_MISSING: relink assets " + string.Join(", ", missing.Select(p => p.MediaAssetId)));
     }
     public static async Task<ExportResult> ExportAsync(ProjectSnapshot snapshot, string projectPath, ExportRequest request,
-        IProgress<ExportProgress>? progress, CancellationToken token, FfmpegSettings? settings = null)
+        IProgress<ExportProgress>? progress, CancellationToken token, FfmpegSettings? settings = null,
+        FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
     {
         using var decoder = new FfmpegMediaDecoder();
-        using var renderer = new ExportFrameRenderer(decoder, projectPath, new LinuxCaptionRasterizer(), PreviewBackendPreference.Cpu);
+        using var renderer = new ExportFrameRenderer(decoder, projectPath, new LinuxCaptionRasterizer(), PreviewBackendPreference.Cpu,
+            warpPreference: warpPreference);
         return await new SnapshotExportService(renderer,
             new SharedAudioRenderer(decoder, projectPath), new FfmpegEncodingBackend(), settings ?? new(null, VideoEncoderPreference.Cpu), projectPath)
             .ExportAsync(snapshot, request, progress, token);
@@ -35,7 +37,11 @@ public static class CliOperations
         null or "auto" => VideoEncoderPreference.Auto, "cpu" => VideoEncoderPreference.Cpu,
         "vaapi" => VideoEncoderPreference.Vaapi, _ => throw new ArgumentException("Encoder must be auto, cpu or vaapi.") },
         VaapiDevice: device ?? "/dev/dri/renderD128", RequireHardware: encoder == "vaapi");
-    public static async Task<byte[]> FrameAsync(Project project, string path, Guid sequenceId, long ticks, string format, CancellationToken token)
+    public static FrameWarpPreference WarpPreference(string? value) => value switch {
+        null or "auto" => FrameWarpPreference.Auto, "cpu" => FrameWarpPreference.Cpu,
+        "gpu" => FrameWarpPreference.Gpu, _ => throw new ArgumentException("Warp backend must be auto, cpu or gpu.") };
+    public static async Task<byte[]> FrameAsync(Project project, string path, Guid sequenceId, long ticks, string format, CancellationToken token,
+        FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
     {
         var sequence = project.Sequences.Single(s => s.Id == sequenceId); CheckCanvas(sequence); CheckMedia(project, path);
         if (ticks < 0 || ticks >= sequence.DurationTicks) throw new ArgumentException("Frame time is outside the sequence.");
@@ -44,7 +50,8 @@ public static class CliOperations
         using var evaluation = plan.Value!.Evaluator;
         long index = Math.Min(TimelineTime.TicksToFrame(ticks, sequence.Settings.FrameRate), plan.Value.FrameCount - 1);
         using var decoder = new FfmpegMediaDecoder();
-        var frame = await new PreviewService(new SharedFrameRenderer(decoder, path, new LinuxCaptionRasterizer())).RenderAsync(plan.Value, index, token);
+        using var warp = new FrameWarpBackend(warpPreference);
+        var frame = await new PreviewService(new SharedFrameRenderer(decoder, path, new LinuxCaptionRasterizer(), warpBackend: warp)).RenderAsync(plan.Value, index, token);
         if (!frame.Success) throw new InvalidDataException(string.Join("; ", frame.Diagnostics.Select(d => d.Code + ": " + d.Message)));
         var size = PreviewFrameCapture.OutputSize(sequence.Settings.Width, sequence.Settings.Height, 1920);
         return await new FfmpegImageEncoder().EncodeAsync(frame.Value!, size.Width, size.Height, format, 90, token);

@@ -22,7 +22,7 @@ public sealed class HeadlessSession : IDisposable
     private readonly bool autosave;
     private readonly WorkspaceStorage? workspace;
     public HeadlessSession(string path, string? savePath = null, bool writable = false, bool autosave = false, string? outputRoot = null,
-        FfmpegSettings? encoding = null, WorkspaceStorage? workspace = null)
+        FfmpegSettings? encoding = null, WorkspaceStorage? workspace = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
     {
         ProjectPath = Path.GetFullPath(path); SavePath = Path.GetFullPath(savePath ?? path); this.autosave = autosave; this.workspace = workspace;
         try
@@ -35,14 +35,15 @@ public sealed class HeadlessSession : IDisposable
                 await lane.WaitAsync(token);
                 try { token.ThrowIfCancellationRequested(); workspace?.VerifyAvailable(); action(); } finally { lane.Release(); }
             });
-            var capture = new PreviewFrameCapture(new FfmpegImageEncoder(), new LinuxCaptionRasterizer());
+            var warpProbe = new Lazy<FrameWarpGpuProbeResult>(() => FrameWarpGpuProbe.Run());
+            var capture = new PreviewFrameCapture(new FfmpegImageEncoder(), new LinuxCaptionRasterizer(), warpPreference: warpPreference);
             if (outputRoot is not null)
             {
-                Jobs = new(Session, ProjectPath, outputRoot, encoding, workspace);
+                Jobs = new(Session, ProjectPath, outputRoot, encoding, workspace, warpPreference);
                 uploads = new(workspace?.MediaDirectory ?? Path.Combine(Path.GetDirectoryName(ProjectPath)!, "imported-media"),
                     new FfprobeMediaProbe(), projectDirectory: workspace?.ProjectDirectory);
             }
-            Boundary = new(Host, KachincoMcpTools.Create(Session, () => new { headless = true, dirty = Dirty,
+            Boundary = new(Host, KachincoMcpTools.Create(Session, () => new { headless = true, dirty = Dirty, warpPreference = warpPreference.ToString(), startupWarpProbe = warpPreference == FrameWarpPreference.Cpu ? null : warpProbe.Value,
                 workspace = workspace is null ? null : new { workspace.ProjectName, workspace.ProjectPath, workspace.MediaDirectory, workspace.ExportDirectory } }, Changed)
                 .Append(capture.CreateTool(Session, () => ProjectPath, () => Host.Snapshot))
                 .Append(ScriptAuthoringMcpTools.Create()).Append(ScriptAuthoringMcpTools.CreateOutlines())
