@@ -8,7 +8,7 @@ namespace Kachinco.Cli;
 
 // One admitted immutable export; session mutations still use the ordinary boundary.
 public sealed class ExportJobs(EditorSession session, string projectPath, string outputRoot, FfmpegSettings? settings = null,
-    WorkspaceStorage? workspace = null) : IAsyncDisposable
+    WorkspaceStorage? workspace = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto) : IAsyncDisposable
 {
     private readonly object gate = new();
     private CancellationTokenSource? cancellation;
@@ -56,7 +56,7 @@ public sealed class ExportJobs(EditorSession session, string projectPath, string
             var token = cancellation.Token;
             worker = Task.Run(async () => {
                 ExportResult finished;
-                try { finished = await CliOperations.ExportAsync(snapshot, projectPath, request, new Reporter(p => { lock (gate) progress = p; }), token, settings); }
+                try { finished = await CliOperations.ExportAsync(snapshot, projectPath, request, new Reporter(p => { lock (gate) progress = p; }), token, settings, warpPreference); }
                 catch (OperationCanceledException) { finished = new(request.JobId, ExportStage.Cancelled, null, []); }
                 catch { finished = new(request.JobId, ExportStage.Failed, null, [Diagnostic.Error("EXPORT_FAILED", "Export failed; inspect local diagnostics.")]); }
                 bool encoded = finished.Stage == ExportStage.Completed;

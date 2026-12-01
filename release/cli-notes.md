@@ -1,4 +1,12 @@
-# Kachinco Linux CLI 0.1.5
+# Kachinco Linux CLI 0.1.6
+
+Adds frame-evaluated depth/masked Image warp with native CPU and optional Vulkan GPU evaluation (Issue #138), guarded MCP commands and conditional schema 10. The Windows package uses D3D11 for the same warp contract. Static inputs are retained on-device; Auto falls back to CPU for the same frame on GPU failure.
+
+Use `--warp-backend auto|cpu|gpu` independently of CPU/VAAPI encoding. `gpu warp-check` executes a bounded physical-device parity probe; software devices are never counted as GPU use. Export metrics report warp device/evaluations/readback-inclusive times separately from composition/encoding. The runtime image includes the Vulkan loader and Mesa drivers, retaining the existing DRM render-node/group configuration. GPU acceleration still requires compatible device/driver access and physical acceptance.
+
+Updater setting `WARP_BACKEND` defaults to auto; `gpu` requires a successful startup probe. Existing settings, projects/media/exports and NAS mount guards remain. Existing no-warp projects retain their v2–v9 encoding. Refresh the producer/Hub edit_batch schema to expose SetClipFrameWarp, preserving identities and credentials.
+
+## Included CLI 0.1.5 changes
 
 Closes the AI-only creation gap found during live 0.1.4 acceptance. The existing
 guarded `edit_batch` now accepts `RegisterKineticText(mediaAssetId,name,textComposition)`.
@@ -19,6 +27,6 @@ Projects containing editing-note tracks use conditional schema v9, including emp
 
 Hub PR #62 provides the matched EditNote enum descriptor. After updating each producer, refresh only edit_batch in its existing deployed Hub catalog, preserving all other tools, namespace, connection settings and credentials. Merging Hub source alone does not refresh a live catalog.
 
-Updater updates from CLI 0.1.0–0.1.4 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
+Updater updates from CLI 0.1.0–0.1.5 preserve existing settings, workspace, media, exports and mounts. This release does not relocate data or rewrite projects automatically. Retain the documented workspace.json and NAS mount guards. VAAPI requires typed DRM render-node support in Updater 1.0.15 or a compatible successor; actual hardware performance remains deployment acceptance.
 
 Publication requires product gates and real Docker/Updater CPU install/start/export acceptance. Verify SHA256SUMS and follow the supplied linux-cli.md. Downloading or publishing does not install the service or update the live Hub catalog. Physical Windows interaction, VAAPI hardware and NAS permissions remain separate acceptance.

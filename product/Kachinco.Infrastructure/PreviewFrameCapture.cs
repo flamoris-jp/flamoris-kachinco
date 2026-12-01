@@ -14,7 +14,7 @@ public interface IPreviewImageEncoder
 
 // Per-window admission, independent of grant/reconnect and the playback mailbox.
 public sealed class PreviewFrameCapture(IPreviewImageEncoder encoder, ICaptionRasterizer? captions = null,
-    Func<string?, IFrameRenderer>? rendererFactory = null)
+    Func<string?, IFrameRenderer>? rendererFactory = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
 {
     private readonly SemaphoreSlim admission = new(1, 1);
     public static (int Width, int Height) OutputSize(int width, int height, int maximumWidth)
@@ -49,7 +49,8 @@ public sealed class PreviewFrameCapture(IPreviewImageEncoder encoder, ICaptionRa
                     if (!evaluated.Success) throw new McpFault(evaluated.Diagnostics[0].Code);
                     if (evaluated.Value!.VideoLayers.Length > 64) throw new McpFault("capture_limit");
                     using var decoder = new FfmpegMediaDecoder();
-                    var renderer = rendererFactory?.Invoke(path) ?? new SharedFrameRenderer(decoder, path, captions);
+                    using var warp = rendererFactory is null ? new FrameWarpBackend(warpPreference) : null;
+                    var renderer = rendererFactory?.Invoke(path) ?? new SharedFrameRenderer(decoder, path, captions, warpBackend: warp);
                     var rendered = await renderer.RenderAsync(project, evaluated.Value!, index, token);
                     if (!rendered.Success) throw new McpFault(rendered.Diagnostics[0].Code);
                     var size = OutputSize(w, h, input.Output.Width);

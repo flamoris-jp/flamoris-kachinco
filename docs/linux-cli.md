@@ -175,8 +175,7 @@ stdout carries JSON results, stderr carries diagnostics/progress. Exit 0=success
 `vaapi` requires real initialization and never silently changes to CPU. `auto`
 may retry a failed hardware video once from frame zero through libx264. Progress
 and result metrics report the actual encoder, device, fallback reason and CPU
-composition counts. This is GPU compression; it does not claim GPU composition,
-zero-copy rendering or measured speedup. GPU composition remains separate work.
+composition counts. VAAPI is GPU compression. Optional image-warp compute is selected independently with `--warp-backend auto|cpu|gpu`; see [frame warp](frame-warp.md). Linux layer composition remains CPU work; no zero-copy or measured speedup is implied.
 
 `edits.json` is the existing MCP edit_batch input: `{ "commands": [ ... ] }` with
 typed command names, stable UUIDs, camelCase fields and decimal-string Int64 ticks.
@@ -263,3 +262,10 @@ verify service restart, live Hub edit/preview/export/download, Windows reopen an
 styled Japanese captions on real LIME material. GPU benchmarks and font/pixel
 parity remain separate gates. A successful development-container test does not
 mean the LIME service has been installed or connected.
+
+### Image-warp GPU compute
+
+`gpu warp-check` executes a bounded parity probe on a physical Vulkan GPU.
+`--warp-backend auto|cpu|gpu` is available on `render frame`, `export`, and `serve`.
+The Updater setting is `WARP_BACKEND` (default auto). Auto uses CPU on failure;
+GPU mode requires a working device. See [backend contracts and metrics](frame-warp.md#gpu-selection-and-evidence).

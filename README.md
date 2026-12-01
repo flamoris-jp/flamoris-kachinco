@@ -111,10 +111,10 @@ The full engineering status and outstanding acceptance evidence live in [PROGRES
 ## Frame-evaluated image warp / 深度・マスク変形
 
 [Depth parallax and masked warp](docs/frame-warp.md) can store source/map IDs and
-a small motion descriptor instead of RGBA frame packs. CPU development
-implementation with native history, conditional schema 10, MCP/CLI application
-and shared preview/export. Physical LIME/Windows artwork acceptance and GPU warp
-remain separate.
+a small motion descriptor instead of RGBA frame packs. Native CPU reference plus optional D3D11/Vulkan compute, with shared history,
+conditional schema 10, MCP/CLI application and preview/export. GPU preferences,
+actual-device metrics and same-frame CPU recovery are documented in the guide.
+Physical LIME/Windows artwork/performance acceptance remains separate.
 
 ## Editing notes / 編集メモ
 

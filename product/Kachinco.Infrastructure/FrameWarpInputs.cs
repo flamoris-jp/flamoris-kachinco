@@ -13,16 +13,18 @@ internal sealed class FrameWarpInputs(IMediaProbe probe)
 
     public async Task<ImmutableArray<byte>> RenderAsync(IMediaDecoder decoder, Project project,
         IReadOnlyDictionary<Guid, MediaAvailability> paths, EvaluatedVideoLayer layer,
-        ImmutableArray<byte> source, int width, int height, CancellationToken token)
+        ImmutableArray<byte> source, int width, int height, CancellationToken token, FrameWarpBackend? backend = null)
     {
         var warp = layer.FrameWarp!;
         var original = await InspectAsync(layer.MediaAssetId, project, paths, token);
         var depth = await MapAsync(warp.DepthAssetId);
         var mask = await MapAsync(warp.MaskAssetId);
         token.ThrowIfCancellationRequested();
-        var pixels = NativeFrameWarp.Render(source.AsSpan(), depth.AsSpan(), mask.AsSpan(), width, height,
-            new(warp.DepthOrigin, warp.DepthX, warp.DepthY, warp.LocalX, warp.LocalY,
-                warp.SpatialX, warp.SpatialY, warp.FrequencyHz, warp.PhaseTurns), layer.WarpSourceTicks, token);
+        var parameters = new NativeWarpParameters(warp.DepthOrigin, warp.DepthX, warp.DepthY, warp.LocalX, warp.LocalY,
+            warp.SpatialX, warp.SpatialY, warp.FrequencyHz, warp.PhaseTurns);
+        var pixels = backend is null
+            ? NativeFrameWarp.Render(source.AsSpan(), depth.AsSpan(), mask.AsSpan(), width, height, parameters, layer.WarpSourceTicks, token)
+            : backend.Render(source.AsSpan(), depth.AsSpan(), mask.AsSpan(), width, height, parameters, layer.WarpSourceTicks, token);
         return System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(pixels);
 
         async Task<ImmutableArray<byte>> MapAsync(Guid? id)

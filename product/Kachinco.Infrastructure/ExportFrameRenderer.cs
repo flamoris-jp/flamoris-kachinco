@@ -3,7 +3,10 @@ using Flamoris.Logging;
 
 namespace Kachinco.Infrastructure;
 
-public sealed record ExportCompositionStatistics(long CpuFrames, long GpuFrames, ulong PeakPayloadBytes, string? FallbackReason);
+public sealed record ExportCompositionStatistics(long CpuFrames, long GpuFrames, ulong PeakPayloadBytes, string? FallbackReason)
+{
+    public FrameWarpStatistics? Warp { get; init; }
+}
 
 // An export owns its device and sticky CPU recovery independently of interactive preview.
 // The preview backend name is historical; all pixel/evaluation authority is shared.
@@ -11,18 +14,21 @@ public sealed class ExportFrameRenderer : IFrameRenderer, IDisposable
 {
     private readonly PreviewRenderBackend backend;
     private readonly SharedFrameRenderer renderer;
+    private readonly FrameWarpBackend warp;
     private long cpuFrames, gpuFrames;
     private ulong peakBytes;
     private string? fallback;
 
     public ExportFrameRenderer(IMediaDecoder decoder, string? projectPath = null, ICaptionRasterizer? captions = null,
         PreviewBackendPreference preference = PreviewBackendPreference.Auto, FlamorisLogger? logger = null,
-        PreviewCompositorFactory? compositorFactory = null)
+        PreviewCompositorFactory? compositorFactory = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto,
+        FrameWarpDeviceFactory? warpFactory = null)
     {
         backend = new(preference, compositorFactory);
-        renderer = new(decoder, projectPath, captions, logger, backend);
+        warp = new(warpPreference, warpFactory);
+        renderer = new(decoder, projectPath, captions, logger, backend, warpBackend: warp);
     }
-    public ExportCompositionStatistics Statistics => new(cpuFrames, gpuFrames, peakBytes, fallback);
+    public ExportCompositionStatistics Statistics => new(cpuFrames, gpuFrames, peakBytes, fallback) { Warp = warp.Statistics };
     public async ValueTask<Result<RenderedVideoFrame>> RenderAsync(Project project, EvaluatedFrame frame, long frameIndex, CancellationToken token)
     {
         var result = await renderer.RenderAsync(project, frame, frameIndex, token);
@@ -42,5 +48,5 @@ public sealed class ExportFrameRenderer : IFrameRenderer, IDisposable
         // failure when a later identity frame selects the CPU fast path.
         if (state.FallbackReason is { } reason && !reason.StartsWith("Identity frame", StringComparison.Ordinal)) fallback = reason;
     }
-    public void Dispose() => backend.Dispose();
+    public void Dispose() { try { backend.Dispose(); } finally { warp.Dispose(); } }
 }

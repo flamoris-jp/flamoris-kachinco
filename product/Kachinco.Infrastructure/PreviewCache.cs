@@ -125,6 +125,7 @@ public interface IInteractivePreviewSource
 public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDisposable
 {
     private readonly FrameWarpInputs warpInputs = new(new FfprobeMediaProbe());
+    private readonly FrameWarpBackend warp;
     private readonly ICaptionRasterizer? captions;
     private readonly FlamorisLogger? logger;
     private readonly IMediaDecoder random;
@@ -136,9 +137,10 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
     public InteractivePreviewSource(ICaptionRasterizer? captions = null,
         IMediaDecoder? randomDecoder = null, IMediaDecoder? forwardVideo = null, IMediaDecoder? forwardAudio = null,
         FlamorisLogger? logger = null, PreviewBackendPreference backendPreference = PreviewBackendPreference.Cpu,
-        PreviewCompositorFactory? compositorFactory = null)
+        PreviewCompositorFactory? compositorFactory = null, FrameWarpPreference warpPreference = FrameWarpPreference.Auto)
     {
         this.captions = captions; this.logger = logger;
+        warp = new(warpPreference);
         random = randomDecoder ?? new FfmpegMediaDecoder();
         ownsVideo = forwardVideo is null; ownsAudio = forwardAudio is null;
         backend = new(backendPreference, compositorFactory);
@@ -149,6 +151,13 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
         decodePreference: backend.Diagnostics.Requested == PreviewBackendPreference.Cpu ? PreviewDecodePreference.Software : PreviewDecodePreference.D3D11);
     public PreviewBackendDiagnostics BackendDiagnostics => backend.Diagnostics;
     public PreviewDecodeDiagnostics? DecodeDiagnostics => (video as FfmpegForwardDecoder)?.DecodeDiagnostics;
+    public FrameWarpStatistics WarpDiagnostics => warp.Statistics;
+    public async ValueTask SelectWarpBackendAsync(FrameWarpPreference preference, CancellationToken token = default)
+    {
+        await videoGate.WaitAsync(token).ConfigureAwait(false);
+        try { ObjectDisposedException.ThrowIf(disposed, this); warp.Select(preference); Frames.Clear(); }
+        finally { videoGate.Release(); }
+    }
     public async ValueTask SelectBackendAsync(PreviewBackendPreference preference, CancellationToken token = default)
     {
         await videoGate.WaitAsync(token).ConfigureAwait(false);
@@ -206,7 +215,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
             bool cacheHit = Frames.TryGet(key, out var cached);
             LogContributors(frame.Value!, forward, token, cacheHit);
             if (cacheHit) { RecordVideo(); return Result<RenderedVideoFrame>.Ok(cached); }
-            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend)
+            var renderer = new SharedFrameRenderer(forward ? video : random, context.ProjectPath, captions, logger, backend, warpBackend: warp)
                 { WarpInputs = warpInputs };
             var result = await renderer.RenderPreviewAsync(context.Project, frame.Value!, quality, token);
             token.ThrowIfCancellationRequested();
@@ -308,7 +317,7 @@ public sealed class InteractivePreviewSource : IInteractivePreviewSource, IDispo
         {
             if (disposed) return;
             disposed = true;
-            backend.Dispose(); Frames.Dispose(); Audio.Dispose();
+            backend.Dispose(); warp.Dispose(); Frames.Dispose(); Audio.Dispose();
             (random as IDisposable)?.Dispose(); (video as IDisposable)?.Dispose(); (audio as IDisposable)?.Dispose();
         }
         finally { videoGate.Release(); }

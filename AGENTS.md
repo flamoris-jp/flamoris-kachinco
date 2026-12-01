@@ -495,3 +495,24 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
   edit_batch schema together. Run FrameWarpTests, native sanitizer contracts and
   the manual CLI full-HD shot. Physical artwork/LIME/Windows and GPU acceptance
   remain separate from synthetic/local CI evidence.
+
+## GPU frame-warp authority (Issue #138)
+
+- ADR 0037 adds optional native D3D11/Vulkan compute over ADR 0036 data. No schema
+  or time change. Build only repository shaders; never accept user SPIR-V/HLSL.
+- CPU is the reference. Preserve exact zero/mask copy, edge clamp, premultiplied
+  bilinear sampling and one-byte/channel parity tolerance. Native O(width+height)
+  phase tables do not move per-pixel work or timing into Python/FFmpeg.
+- Auto admits physical GPUs only, validates a bounded parity probe, and recovers
+  the exact same inputs on CPU with sticky diagnostics. GPU mode requires success.
+  Cancellation and invalid inputs are never hidden as fallback success.
+- Preview, export and capture explicitly own/dispose bounded GPU resources.
+  Charge device/upload/readback/table and retained CPU payload; preserve completion
+  before resize/free. Report warp evaluations/device/time separately from encoding
+  and composition. Software WARP/lavapipe is correctness validation, not GPU speed.
+- Required native capabilities are 66191359. Linux needs Vulkan headers/glslang at
+  build time and optional loader/Mesa runtime; CPU works without a Vulkan loader.
+  Preserve the typed render-node/group setup; no privileged container or /dev/kfd.
+- Run FrameWarpGpuTests, native software-compute parity/lifetime and sanitizer
+  contracts, CLI mode/diagnostic tests, Windows package/build and Docker acceptance.
+  Require a physical GPU observation/render before claiming acceleration.

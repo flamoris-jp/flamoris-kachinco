@@ -5,6 +5,8 @@ on:
     paths: ['product/**', 'test/**', '.gitattributes', 'Directory.Build.props', 'global.json', 'Kachinco.slnx', 'NuGet.config', 'appsettings.json', 'staging/windows-production.md', 'docs/windows-packaging.md', '.github/workflows/windows-package.yml', '.github/workflows/foundation.yml']
   workflow_dispatch:
   workflow_call:
+env:
+  KACHINCO_REQUIRE_WARP_GPU_TESTS: "1"
 permissions:
   contents: read
 concurrency:
@@ -23,7 +25,7 @@ jobs:
       - name: Linux native text build and font dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev fonts-noto-cjk fonts-noto-color-emoji
+          sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev libvulkan-dev glslang-tools mesa-vulkan-drivers fonts-noto-cjk fonts-noto-color-emoji
       - name: Native memory and undefined-behavior contracts
         run: |
           cmake -S product/native -B artifacts/native-sanitized -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_C_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
@@ -104,7 +106,7 @@ jobs:
         run: python product/packaging/install-script-runtime.py artifacts/script-runtime
       - run: dotnet build Kachinco.slnx -c Release
       - name: Windows managed-native ABI parity
-        run: dotnet test test/Kachinco.Tests/Kachinco.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~FrameWarpTests|FullyQualifiedName~ScriptAuthoringTests|FullyQualifiedName~KineticRegistrationTests|FullyQualifiedName~KineticTests|FullyQualifiedName~NativeRuntimeTests|FullyQualifiedName~NativeMediaTests|FullyQualifiedName~NativeRenderingTests|FullyQualifiedName~NativeTimelineTests|FullyQualifiedName~NativeEditingTests|FullyQualifiedName~GpuDecodeTests|FullyQualifiedName~PreviewBackendTests|FullyQualifiedName~NativeGpuTests|FullyQualifiedName~ClipSpeedTests|FullyQualifiedName~ClipDownloadTests|FullyQualifiedName~GpuExportTests|FullyQualifiedName~RealExportTests|FullyQualifiedName~Mp4TitleReplacementTests|FullyQualifiedName~CreationWorkflowTests|FullyQualifiedName~TitleImageTests|FullyQualifiedName~StillImageTests"
+        run: dotnet test test/Kachinco.Tests/Kachinco.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~FrameWarpGpuTests|FullyQualifiedName~FrameWarpTests|FullyQualifiedName~ScriptAuthoringTests|FullyQualifiedName~KineticRegistrationTests|FullyQualifiedName~KineticTests|FullyQualifiedName~NativeRuntimeTests|FullyQualifiedName~NativeMediaTests|FullyQualifiedName~NativeRenderingTests|FullyQualifiedName~NativeTimelineTests|FullyQualifiedName~NativeEditingTests|FullyQualifiedName~GpuDecodeTests|FullyQualifiedName~PreviewBackendTests|FullyQualifiedName~NativeGpuTests|FullyQualifiedName~ClipSpeedTests|FullyQualifiedName~ClipDownloadTests|FullyQualifiedName~GpuExportTests|FullyQualifiedName~RealExportTests|FullyQualifiedName~Mp4TitleReplacementTests|FullyQualifiedName~CreationWorkflowTests|FullyQualifiedName~TitleImageTests|FullyQualifiedName~StillImageTests"
         env:
           KACHINCO_SCRIPT_TEST_RUNTIME: ${{ github.workspace }}/artifacts/script-runtime
       - name: Windows worker and raster acceptance
