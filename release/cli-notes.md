@@ -1,4 +1,24 @@
-# Kachinco Linux CLI 0.1.8
+# Kachinco Linux CLI 0.1.9
+
+Fixes project inspection replies that exceeded the desktop/Hub transport budget.
+The existing read-only `get_project` now supports bounded `summary`, `assets`,
+`sequences`, `tracks`, `clips` and `captions` views with offset/limit pagination.
+Pin the returned revision across pages to detect concurrent edits.
+
+Empty input retains the small full-project response shape. Full snapshots are
+limited to 512 KiB; oversized snapshots return `project_snapshot_too_large`
+with guidance to use the bounded views. Metadata pages are limited to 256 KiB,
+default to 32 items and allow at most 64. Embedded programs and geometry remain
+in native project state; metadata pages report their presence instead of copying
+the full payload. Queries do not save projects or change revision/history.
+
+Refresh only the existing deployed producer's `get_project` Hub catalog schema,
+then refresh client tool discovery. All 19 tool names remain. Existing Updater
+settings, projects, media, exports, mount guards and rendering policy are retained.
+This release does not add registration of files staged by Files/Dropbox; that
+remains a separate feature (Issue #144).
+
+## Included CLI 0.1.8 changes
 
 Adds frame-evaluated programmable pixels: Python in the existing WASI authoring
 runner constructs bounded numeric programs over UV/source time, registered image
