@@ -24,8 +24,13 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Linux native text build and font dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libcairo2-dev libpango1.0-dev libvulkan-dev glslang-tools mesa-vulkan-drivers fonts-noto-cjk fonts-noto-color-emoji
+          # Hosted EC2 mirrors can stall on the CJK font archive. Keep Ubuntu's
+          # signed repositories and TLS verification; use its official archive.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y pkg-config libcairo2-dev libpango1.0-dev libvulkan-dev glslang-tools mesa-vulkan-drivers fonts-noto-cjk fonts-noto-color-emoji
       - name: Native memory and undefined-behavior contracts
         env:
           # Khronos loader diagnostic: keep ICD symbols/globals available to LSan
@@ -109,6 +114,8 @@ jobs:
       - name: Install pinned shared script sandbox
         run: python product/packaging/install-script-runtime.py artifacts/script-runtime
       - run: dotnet build Kachinco.slnx -c Release
+      - name: Bounded MCP project-query contracts
+        run: dotnet test test/Kachinco.Tests/Kachinco.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~ProjectQueryTests"
       - name: Windows managed-native ABI parity
         run: dotnet test test/Kachinco.Tests/Kachinco.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~PixelProgramTests|FullyQualifiedName~FrameWarpGpuTests|FullyQualifiedName~FrameWarpTests|FullyQualifiedName~ScriptAuthoringTests|FullyQualifiedName~KineticRegistrationTests|FullyQualifiedName~KineticTests|FullyQualifiedName~NativeRuntimeTests|FullyQualifiedName~NativeMediaTests|FullyQualifiedName~NativeRenderingTests|FullyQualifiedName~NativeTimelineTests|FullyQualifiedName~NativeEditingTests|FullyQualifiedName~GpuDecodeTests|FullyQualifiedName~PreviewBackendTests|FullyQualifiedName~NativeGpuTests|FullyQualifiedName~ClipSpeedTests|FullyQualifiedName~ClipDownloadTests|FullyQualifiedName~GpuExportTests|FullyQualifiedName~RealExportTests|FullyQualifiedName~Mp4TitleReplacementTests|FullyQualifiedName~CreationWorkflowTests|FullyQualifiedName~TitleImageTests|FullyQualifiedName~StillImageTests"
         env:
