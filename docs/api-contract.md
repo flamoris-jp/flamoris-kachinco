@@ -336,3 +336,36 @@ is .05–1 canvas width. Colors are #RRGGBB or #AARRGGBB. Font sizes 1–500, ou
 
 SRT preserves text/time only. Refresh Hub's existing edit_batch descriptor from
 the producer fixture when deploying; tool names/count remain unchanged.
+
+## Bounded MCP project inspection (ADR 0039 implementation proposal)
+
+`get_project` keeps its existing small full result for empty input or
+`{"view":"full"}`. Full query JSON is limited to512KiB; oversized documents
+return the small `project_snapshot_too_large` error without disconnecting.
+Native project loading/codec bounds are unchanged.
+
+For larger projects use `{"view":"summary"}` first, then one collection:
+
+| view | Required selectors | Returned metadata |
+| --- | --- | --- |
+| assets | none | Stable asset IDs/names/paths/kinds/times; composition/provenance presence |
+| sequences | none | Sequence IDs/settings/durations and child counts |
+| tracks | sequenceId | Semantic track order, kinds/enabled and item counts |
+| clips | sequenceId, trackId | Timeline/source ranges, base appearance/audio, curve counts and program presence |
+| captions | sequenceId, trackId | Caption IDs, decimal-string ticks, text/enabled/style |
+
+Collection inputs accept integer offset/limit (default0/32, maximum64). Responses
+include view, revision, projectId, items, total, offset, limit and nextOffset.
+Assets/sequences sort by ordinal UUID. Tracks retain semantic array order;
+clips/captions sort by start ticks then ordinal UUID. Offset equal to total yields
+an empty page; larger offsets fail. Unknown, duplicate, irrelevant or missing
+selectors fail. Keep the runtime/document and returned revision in the query guard
+across pages; restart inspection on stale_revision.
+
+Metadata pages are limited to256KiB UTF-8 JSON. Reduce limit on
+`project_query_too_large`. Embedded outlines/composition/provenance/program
+bodies and automation/volume point arrays are intentionally absent; presence and
+count fields identify them. These projections are never project-file documents
+or import data. No file read, path registration, edit, save or lifecycle grant is
+added. Deploy the producer and refreshed corresponding Hub get_project schema
+together; source/CI are separate from live acceptance.
