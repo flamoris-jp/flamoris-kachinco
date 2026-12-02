@@ -50,14 +50,7 @@ public static class KachincoMcpTools
             return Json(result);
         }
         return [
-            new HostTool<EmptyInput>("get_project", "Read the visible Project, revision, selection and shared history.",
-                Schema("{}"), OperationKind.Query, Empty,
-                (context, _, token) => context.ReadAsync(() => {
-                    var snapshot = session.GetProject();
-                    return Json(new { revision = snapshot.Revision.ToString(CultureInfo.InvariantCulture),
-                        project = snapshot.Project is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(ProjectJson.Serialize(snapshot.Project).Value!),
-                        context = editorContext(), snapshot.CanUndo, snapshot.CanRedo });
-                }), foreground: false),
+            ProjectQueryTool.Create(session, editorContext, Json),
             new HostTool<BatchInput>("edit_batch", "Atomic ordinary typed edits. Int64 fields are decimal strings; no file/lifecycle grant.",
                 BatchSchema(), OperationKind.Transaction, DecodeBatch,
                 (context, input, token) => context.CommitAsync(() => Edited(session.Execute(
@@ -154,4 +147,5 @@ public static class KachincoMcpTools
         public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
     }
 }
+
 
