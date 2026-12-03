@@ -535,3 +535,16 @@ The `.gitignore` covers common audio/video extensions case-insensitively. Where 
 - Run PixelProgramTests, native sanitizer/program/software-compute parity,
   actual WASI authoring and shared real-codec preview/export tests. Physical program
   execution is required before acceleration claims. Do not claim GPU-resident chains.
+
+## Workspace-staged media authority (Issue #144)
+
+- ADR 0040 scopes background preparation to operator-attested write-once media
+  under the active workspace. Files owns transfer/publication/retention; Kachinco
+  owns safe native identity, full hash/probe and explicit native registration.
+- Preserve ordinary guards, 15-second request limits, single native session and
+  shared history. Preparation never edits/saves. Uncertain/consumed jobs never
+  replay, including after Undo/restart. No original media copy/move/delete or
+  automatic Files ack. Retention and NAS writer guarantees are rollout gates.
+- Run WorkspaceMediaImportTests on Linux and Windows, pin the producer/Core
+  catalog, and keep physical 10 GiB/shared-folder acceptance separate from CI.
+  Do not enable settings, publish a release or refresh a live Hub merely to merge.

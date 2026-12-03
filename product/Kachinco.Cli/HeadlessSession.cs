@@ -19,6 +19,7 @@ public sealed class HeadlessSession : IDisposable
     public bool Dirty { get; private set; }
     public ExportJobs? Jobs { get; }
     private readonly MediaUploadStore? uploads;
+    private WorkspaceMediaImportStore? imports;
     private readonly bool autosave;
     private readonly WorkspaceStorage? workspace;
     public HeadlessSession(string path, string? savePath = null, bool writable = false, bool autosave = false, string? outputRoot = null,
@@ -43,11 +44,14 @@ public sealed class HeadlessSession : IDisposable
                 uploads = new(workspace?.MediaDirectory ?? Path.Combine(Path.GetDirectoryName(ProjectPath)!, "imported-media"),
                     new FfprobeMediaProbe(), projectDirectory: workspace?.ProjectDirectory);
             }
+            Session.DocumentReplacing += RevokeImports;
+            Host.Invalidating += RevokeImports;
             Boundary = new(Host, KachincoMcpTools.Create(Session, () => new { headless = true, dirty = Dirty, warpPreference = warpPreference.ToString(), startupWarpProbe = warpPreference == FrameWarpPreference.Cpu ? null : warpProbe.Value,
                 workspace = workspace is null ? null : new { workspace.ProjectName, workspace.ProjectPath, workspace.MediaDirectory, workspace.ExportDirectory } }, Changed)
                 .Append(capture.CreateTool(Session, () => ProjectPath, () => Host.Snapshot))
                 .Append(ScriptAuthoringMcpTools.Create()).Append(ScriptAuthoringMcpTools.CreateOutlines())
                 .Concat(Jobs?.Tools() ?? [])
+                .Concat(WorkspaceMediaImportMcpTools.Create(Session, Imports, ImportChanged))
                 .Concat(uploads is null ? [] : MediaUploadMcpTools.Create(Session, uploads, Changed))
                 .Append(new HostTool<JsonElement>("project_save", "Atomically checkpoint this host's configured project. No caller-supplied paths.",
                     EmptySchema, OperationKind.Transaction, Empty, (context, _, _) => context.CommitAsync(() => {
@@ -71,6 +75,20 @@ public sealed class HeadlessSession : IDisposable
         if (!loaded.Success) throw new InvalidDataException(string.Join("; ", loaded.Diagnostics.Select(d => d.Code + ": " + d.Message)));
         var replace = Session.ReplaceProject(loaded.Value);
         if (!replace.Success) throw new InvalidDataException("Project validation failed.");
+    }
+    private WorkspaceMediaImportStore Imports() => imports ??= workspace?.ImportJournalRoot is not null
+        ? new(workspace.MediaDirectory, workspace.ProjectDirectory, workspace.ImportJournalRoot, new FfprobeMediaProbe(), workspace.VerifyAvailable)
+        : throw new McpFault("import_not_configured");
+    public void RevokeImports() { imports?.Dispose(); imports = null; }
+    private void ImportChanged()
+    {
+        Dirty = true;
+        // Checkpoint is a normal host responsibility, outside the finish callback.
+        if (autosave) _ = Task.Run(async () => {
+            try { await Host.InvokeAsync(() => { if (Dirty) Save(); return true; }, CancellationToken.None); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ObjectDisposedException)
+            { Console.Error.WriteLine(JsonSerializer.Serialize(new { error = "checkpoint_failed", dirty = Dirty, detail = e.GetType().Name })); }
+        });
     }
     private void Changed()
     {
@@ -102,12 +120,14 @@ public sealed class HeadlessSession : IDisposable
             if (!result.Success) throw new IOException("PROJECT_WRITE_FAILED: checkpoint could not be saved.");
             if (unpublished is not null) File.Move(unpublished, SavePath, overwrite: false);
         }
+        catch { imports?.Checkpoint(snapshot, saved: false); throw; }
         finally { if (unpublished is not null) File.Delete(unpublished); }
         Dirty = false;
+        imports?.Checkpoint(snapshot, saved: true);
     }
     public static JsonElement EmptySchema => JsonSerializer.SerializeToElement(new { type = "object", additionalProperties = false, properties = new { } });
     public static JsonElement Empty(JsonElement json)
     { if (json.ValueKind != JsonValueKind.Object || json.EnumerateObject().Any()) throw new JsonException(); return json; }
     public RequestGuard Guard() => new(Host.Snapshot.RuntimeId, Host.Snapshot.DocumentToken, Host.Snapshot.Revision);
-    public void Dispose() { Boundary.Dispose(); Host.Dispose(); uploads?.Dispose(); Session.Dispose(); projectLock?.Dispose(); lane.Dispose(); }
+    public void Dispose() { Boundary.Dispose(); Host.Dispose(); imports?.Dispose(); uploads?.Dispose(); Session.Dispose(); projectLock?.Dispose(); lane.Dispose(); }
 }

@@ -10,12 +10,13 @@ public sealed class WorkspaceStorage
     public string ProjectName { get; }
     public string TemporaryExportRoot { get; }
     public string? RequiredMount { get; }
+    public string? ImportJournalRoot { get; }
     public string ProjectDirectory => Path.Combine(ProjectsRoot, ProjectName);
     public string ProjectPath => Path.Combine(ProjectDirectory, "project.fkproj");
     public string MediaDirectory => Path.Combine(ProjectDirectory, "media");
     public string ExportDirectory => Path.Combine(ProjectDirectory, "exports");
 
-    private WorkspaceStorage(string root, string name, string temporary, string? mount)
+    private WorkspaceStorage(string root, string name, string temporary, string? mount, string? policy, string? importJournal)
     {
         ProjectsRoot = Absolute(root); TemporaryExportRoot = Absolute(temporary);
         if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name != name.Trim() ||
@@ -26,6 +27,12 @@ public sealed class WorkspaceStorage
         ProjectName = name;
         if (Inside(ProjectsRoot, TemporaryExportRoot) || Inside(TemporaryExportRoot, ProjectsRoot))
             throw new InvalidDataException("Project and temporary export roots must be separate.");
+        if ((policy is null) != (importJournal is null) || (policy is not null && policy != "writeOnce"))
+            throw new InvalidDataException("Media import requires sourcePolicy=writeOnce and importJournalRoot together.");
+        ImportJournalRoot = importJournal is null ? null : Absolute(importJournal);
+        if (ImportJournalRoot is not null && (Inside(ImportJournalRoot, ProjectsRoot) || Inside(ProjectsRoot, ImportJournalRoot) ||
+            Inside(ImportJournalRoot, TemporaryExportRoot) || Inside(TemporaryExportRoot, ImportJournalRoot)))
+            throw new InvalidDataException("Import control root must be separate from projects and export jobs.");
         RequiredMount = mount is null ? null : Absolute(mount);
         if (RequiredMount is not null && !Inside(ProjectsRoot, RequiredMount))
             throw new InvalidDataException("requiredMount must enclose projectsRoot.");
@@ -36,19 +43,25 @@ public sealed class WorkspaceStorage
         using var document = JsonDocument.Parse(await Program.ReadBoundedAsync(path, 16384, token));
         var json = document.RootElement;
         string[] required = ["projectsRoot", "projectName", "temporaryExportRoot"];
-        string[] allowed = [.. required, "requiredMount"];
+        string[] allowed = [.. required, "requiredMount", "sourcePolicy", "importJournalRoot"];
         if (json.ValueKind != JsonValueKind.Object || json.EnumerateObject().Any(p => !allowed.Contains(p.Name)) ||
             json.EnumerateObject().GroupBy(p => p.Name).Any(g => g.Count() != 1) ||
             required.Any(p => !json.TryGetProperty(p, out _)) || json.EnumerateObject().Any(p => p.Value.ValueKind != JsonValueKind.String))
             throw new InvalidDataException("Invalid workspace configuration fields.");
         return new(json.GetProperty("projectsRoot").GetString()!, json.GetProperty("projectName").GetString()!,
-            json.GetProperty("temporaryExportRoot").GetString()!, json.TryGetProperty("requiredMount", out var mount) ? mount.GetString() : null);
+            json.GetProperty("temporaryExportRoot").GetString()!, json.TryGetProperty("requiredMount", out var mount) ? mount.GetString() : null,
+            json.TryGetProperty("sourcePolicy", out var policy) ? policy.GetString() : null,
+            json.TryGetProperty("importJournalRoot", out var imports) ? imports.GetString() : null);
     }
 
     public void VerifyAvailable()
     {
         if (RequiredMount is not null && (!OperatingSystem.IsLinux() || !HasNetworkMount(File.ReadAllText("/proc/self/mountinfo"), RequiredMount)))
             throw new IOException("WORKSPACE_MOUNT_UNAVAILABLE: configured network mount is not present.");
+        if (ImportJournalRoot is not null) {
+            NoLinks(ImportJournalRoot);
+            if (!Directory.Exists(ImportJournalRoot)) throw new IOException("IMPORT_CONTROL_UNAVAILABLE: create the configured durable local control root first.");
+        }
         NoLinks(ProjectsRoot); NoLinks(TemporaryExportRoot); NoLinks(ProjectDirectory);
         NoLinks(ProjectPath); NoLinks(ProjectPath + ".lock"); NoLinks(MediaDirectory); NoLinks(ExportDirectory);
         if (!Directory.Exists(ProjectsRoot))
