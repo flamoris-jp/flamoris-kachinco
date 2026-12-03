@@ -142,10 +142,19 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog(this) != true) return;
             target = dialog.FileName;
         }
+        if (filename is not null && System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(target!)) != System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(filename)) &&
+            (hasImportStore?.Invoke() == true || snapshot.Project.Assets.Any(a => a.SourcePath.Replace('\\', '/').StartsWith("media/", StringComparison.Ordinal))))
+        {
+            ShowErrors([Diagnostic.Error("WORKSPACE_SAVE_AS_REFUSED", EditorText.Choose(
+                "共有素材の参照を保つため、同じフォルダーへ保存してください。移動する場合は制作フォルダー全体を別途移動します。",
+                "Save in the same directory to preserve workspace media references. Relocate the complete workspace separately."))]);
+            return;
+        }
         SetBusy(true);
         try
         {
             var result = await files.SaveAsync(target, snapshot.Project);
+            importCheckpoint?.Invoke(snapshot, result.Success);
             if (!result.Success) { LogFailure("document.save", "Project save failed", result.Diagnostics); ShowErrors(result.Diagnostics); return; }
             filename = result.Value; savedJson = ProjectJson.Serialize(snapshot.Project).Value;
             logger.Info("document.save", "Project saved", ProjectContext());

@@ -217,6 +217,7 @@ public static class Program
             encoding: CliOperations.Encoding(o.Get("encoder"), o.Get("vaapi-device")), workspace: workspace, warpPreference: CliOperations.WarpPreference(o.Get("warp-backend")));
         await host.LoadAsync(token, createIfMissing: workspace is not null && permission == McpPermission.Edit);
         var grant = await host.Boundary.EnableAsync(permission, token);
+        using var importRevocation = grant.Revoked.Register(host.RevokeImports);
         var provider = new HubConnectionProvider(settings, host.Boundary, grant, async ct => (await ReadBoundedAsync(credentialFile, 4096, ct)).Trim());
         try
         {

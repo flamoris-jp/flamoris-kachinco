@@ -369,3 +369,17 @@ count fields identify them. These projections are never project-file documents
 or import data. No file read, path registration, edit, save or lifecycle grant is
 added. Deploy the producer and refreshed corresponding Hub get_project schema
 together; source/CI are separate from live acceptance.
+
+## Write-once workspace media registration (#144, ADR 0040)
+
+`media_import_begin/status/finish/cancel` add an operator-opted-in, Edit-only route
+for existing media under the active configured media directory, up to 10 GiB.
+All use the current runtime/document/revision guard. Preparation hashes/probes as
+a cancellable bounded job without editing/saving. Explicit finish accepts that
+job's readyVersion and commits ordinary RegisterMedia once. Undo/Redo retain the
+original. Durable receipts distinguish current asset presence from historical
+commit; unknown results and restart never replay an edit. No automatic Files ack,
+media copy/delete, arbitrary path grant or project schema change. Existing upload
+bounds/schemas and generic edit_batch registration restrictions remain unchanged.
+See [operator and recovery guide](workspace-media-import.md). This feature is not
+enabled or deployed by a merge; physical Files/publication/NAS acceptance is separate.
