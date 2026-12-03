@@ -86,8 +86,9 @@ credentials or permissions. Source merge does not refresh the deployed Hub.
   never automatically retry registration under a new UUID.
 - A save/ack failure is separate from registration. Recover that step; keep the
   original. No receipt, age or shutdown automatically deletes media.
-- Windows Save As stays in the same directory while import preparation or workspace
-  media references exist. Relocate the complete workspace separately; moving only
+- Windows Save As stays in the same directory while an import store is attached or workspace
+  media references exist. Disconnecting drops the unfinished attachment; registered
+  relative media references still require the original directory. Relocate the complete workspace separately; moving only
   the .fkproj would change the meaning of its relative media paths.
 - Journal capacity/corruption stops new work; preserve it for operator recovery.
   Do not delete consumed-ID evidence to make a retry succeed.

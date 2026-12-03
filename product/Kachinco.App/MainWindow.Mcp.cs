@@ -67,15 +67,15 @@ public partial class MainWindow
             var grant = await boundary.EnableAsync(permission);
             grant.Revoked.Register(() => uploads.Dispose());
             grant.Revoked.Register(() => downloads.Dispose());
-            grant.Revoked.Register(() => imports?.Dispose());
-            return new(boundary, grant, () => { session.DocumentReplacing -= ReplaceTransfers; uploads.Dispose(); downloads.Dispose(); imports?.Dispose(); return Task.CompletedTask; });
+            grant.Revoked.Register(() => { imports?.Dispose(); imports = null; });
+            return new(boundary, grant, () => { session.DocumentReplacing -= ReplaceTransfers; uploads.Dispose(); downloads.Dispose(); imports?.Dispose(); imports = null; return Task.CompletedTask; });
         }
         catch (Exception exception)
         {
             logger.Error("mcp.attach", "MCP attachment failed", exception,
                 new Dictionary<string, object?> { ["revision"] = session.GetProject().Revision,
                     ["hasProject"] = session.GetProject().Project is not null });
-            session.DocumentReplacing -= ReplaceTransfers; boundary.Dispose(); uploads.Dispose(); downloads.Dispose(); imports?.Dispose(); throw;
+            session.DocumentReplacing -= ReplaceTransfers; boundary.Dispose(); uploads.Dispose(); downloads.Dispose(); imports?.Dispose(); imports = null; throw;
         }
     }
     private void UpdateMcpStatus() { mcpUi?.Refresh(); mcpUi?.NotifyHostReady(); }

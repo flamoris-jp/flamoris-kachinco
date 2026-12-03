@@ -72,7 +72,9 @@ history. All post-Execute failure paths preserve the consumed ID. Notifications
 cannot uncommit. CLI marks dirty then schedules configured autosave on the normal
 host lane after the callback. Explicit project_save remains available. Successful
 saves report the exact saved snapshot's asset presence in receipts; save failure
-never means registration should be replayed. Windows uses ordinary UI save.
+never means registration should be replayed. Windows uses ordinary UI save. An attached import store or workspace-relative
+media references prevent Save As from silently changing the base directory;
+disconnect/replacement clears the transient attachment state.
 
 ## Receipts and recovery
 
