@@ -94,6 +94,16 @@ public sealed class WorkspaceMediaImportTests
         CollectionAssert.AreEqual(Bytes, File.ReadAllBytes(h.Source));
     }
     [TestMethod]
+    public async Task ReadyCancellationCompletesWithoutWaitingForTaskEpilogue()
+    {
+        using var h = new Harness(); using var grant = await h.Enable(); Guid id = Guid.NewGuid();
+        await h.Begin(grant, id); await h.Ready(id);
+        var cancel = await h.Call(grant, "media_import_cancel", new { jobId = id });
+        Assert.IsFalse(cancel.IsError, cancel.Error);
+        Assert.AreEqual("Cancelled", cancel.Value!.Value.GetProperty("state").GetString());
+        CollectionAssert.AreEqual(Bytes, File.ReadAllBytes(h.Source));
+    }
+    [TestMethod]
     public async Task DigestFailureInvalidMediaAndSizeBoundsDoNotRemovePayload()
     {
         using var h = new Harness(); using var grant = await h.Enable();

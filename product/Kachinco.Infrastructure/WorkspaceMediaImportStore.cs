@@ -98,7 +98,7 @@ public sealed class WorkspaceMediaImportStore : IDisposable
             Demand(); Load(); var j = Get(id); Bind(j, snapshot, documentToken);
             if (!Active(j.Value.State)) return Describe(j, snapshot, documentToken);
             j.Cancellation?.Cancel();
-            bool running = j.Worker is { IsCompleted: false };
+            bool running = j.Value.State != "Ready" && j.Worker is { IsCompleted: false };
             Set(j, j.Value with { State = running ? "Cancelling" : "Cancelled", ReadyVersion = null });
             if (!running) Release(j);
             return Describe(j, snapshot, documentToken);
@@ -168,6 +168,7 @@ public sealed class WorkspaceMediaImportStore : IDisposable
             {
                 if (!disposed && job.Value.State == "Cancelling")
                 { try { Set(job, job.Value with { State = "Cancelled", ReadyVersion = null }); } catch { storageFault = true; } Release(job); }
+                job.Cancellation?.Dispose(); job.Cancellation = null;
             }
         }
     }
