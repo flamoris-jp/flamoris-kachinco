@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Kachinco.Core;
+using Track = Kachinco.Core.Track;
 
 namespace Kachinco.App;
 
