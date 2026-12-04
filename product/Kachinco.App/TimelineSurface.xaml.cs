@@ -116,8 +116,19 @@ public partial class TimelineSurface : UserControl
 
     private void CancelGesture()
     {
-        if (drag is { } active) active.Thumb.CancelDrag();
-        if (trackDrag is { } moving) moving.Thumb.CancelDrag();
+        if (drag is { } active)
+        {
+            active.Thumb.CancelDrag();
+            drag = null;
+            ClearTrimFeedback();
+        }
+        if (trackDrag is { } moving)
+        {
+            moving.Thumb.CancelDrag();
+            // Refresh/teardown can arrive after WPF has already lost capture.
+            trackDrag = null;
+            ClearTrackMarker();
+        }
         CancelCaptionDrag();
     }
 

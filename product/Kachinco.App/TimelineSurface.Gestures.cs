@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -19,20 +20,21 @@ public partial class TimelineSurface
     private void AttachTrackDrag(StackPanel panel, Track track)
     {
         // Keep the enable checkbox independent; the name/grip is the drag surface.
+        var name = (TextBlock)panel.Children[1];
         panel.Children.RemoveAt(1);
-        var text = new FrameworkElementFactory(typeof(TextBlock));
-        text.SetValue(TextBlock.TextProperty, "↕ " + track.Name);
-        text.SetValue(TextBlock.ForegroundProperty, Brushes.LightGray);
-        text.SetValue(TextBlock.FontSizeProperty, 10d);
-        text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
-        text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.AppendChild(text);
-        var thumb = new Thumb { Height = 32, Cursor = Cursors.SizeNS, Tag = track.Id,
-            Template = new ControlTemplate(typeof(Thumb)) { VisualTree = border },
-            ToolTip = EditorText.Choose("ドラッグしてトラックの上下順を変更（同じ種類の行へ）",
-                "Drag to reorder tracks (drop on the same track kind)") };
+        // Keep the real name outside the Thumb's template: UI Automation and
+        // assistive readers must still see the track as ordinary text.
+        var area = new Grid { Height = 32 };
+        area.Children.Add(new TextBlock { Text = "↕", Foreground = Brushes.LightGray,
+            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
+        name.Margin = new Thickness(16, 0, 0, 0);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        area.Children.Add(name);
+        var thumb = GestureThumb();
+        thumb.Cursor = Cursors.SizeNS; thumb.Tag = track.Id;
+        thumb.ToolTip = EditorText.Choose("ドラッグしてトラックの上下順を変更（同じ種類の行へ）",
+            "Drag to reorder tracks (drop on the same track kind)");
+        AutomationProperties.SetName(thumb, track.Name);
         thumb.DragStarted += (_, _) =>
         {
             if (project is null || sequence is null || HasActiveGesture) { thumb.CancelDrag(); return; }
@@ -55,7 +57,8 @@ public partial class TimelineSurface
             if (!e.Canceled && moving.Plan is { Success: true } plan) Dispatch(plan);
             else Rebuild();
         };
-        panel.Children.Add(thumb);
+        area.Children.Add(thumb);
+        panel.Children.Add(area);
     }
 
     private void UpdateTrackPreview(double y)

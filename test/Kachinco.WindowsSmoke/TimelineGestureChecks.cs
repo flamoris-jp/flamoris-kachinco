@@ -43,6 +43,9 @@ internal static class TimelineGestureChecks
             grip.RaiseEvent(new DragCompletedEventArgs(0, 1, true)); await Layout();
             Check(edits == 0 && !surface.HasActiveGesture && !Headers().Children.OfType<Line>().Any(), "track cancel");
             grip = Grip(track); grip.RaiseEvent(new DragStartedEventArgs(0, 0));
+            TrackPreview(top, true); Load(); await Layout();
+            Check(!surface.HasActiveGesture && edits == 0, "document refresh cancels track drag even without capture");
+            grip = Grip(track); grip.RaiseEvent(new DragStartedEventArgs(0, 0));
             TrackPreview(audio, true);
             Check(!Headers().Children.OfType<Line>().Any(), "reject different track kind");
             TrackPreview(top, true);
@@ -91,6 +94,9 @@ internal static class TimelineGestureChecks
             thumb.RaiseEvent(new DragCompletedEventArgs(-600, 0, true)); await Layout();
             Check(NativeProjectCodec.Serialize(session.GetProject().Project!).Value == original, "trim cancel preserves project");
             Check(!surface.HasActiveGesture, "trim cancellation clears state");
+            BeginTrim(false); PreviewTrim(40); Load(); await Layout();
+            Check(!surface.HasActiveGesture && NativeProjectCodec.Serialize(session.GetProject().Project!).Value == original,
+                "document refresh cancels trim without mutation");
             Console.WriteLine("WPF track drag/cancel/native history, trim/playhead hit testing, snapped and unsnapped preview/commit, source/neighbor limits: PASS");
         }
         finally { surface.DisposeVisualizations(); window.Close(); }
