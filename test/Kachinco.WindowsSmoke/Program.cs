@@ -38,6 +38,7 @@ internal static class Program
                 await TimelineLayoutChecks.Run(main);
                 await NextMvChecks.Run();
                 await TimelineRippleChecks.Run();
+                await TimelineGestureChecks.Run();
                 await CaptionTimingChecks.Run();
             await CaptionTimingChecks.Run(Kachinco.Core.TrackKind.EditNote);
                 await CreationWorkflowChecks.Run();
@@ -70,4 +71,5 @@ internal static class Program
         app.Run(); return exit;
     }
 }
+
 
