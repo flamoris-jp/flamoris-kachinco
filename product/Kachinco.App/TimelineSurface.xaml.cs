@@ -42,7 +42,6 @@ public partial class TimelineSurface : UserControl
     public event EventHandler? PlayheadChanged;
     private TimelineTrackGeometry geometry = new(0);
     private TimelineCoordinates Coordinates => new(viewport, (decimal)HorizontalScroll.Value);
-    private const double MinimumClipWidth = 8;
     private const int SnapThresholdPixels = 8;
     private readonly Brush videoBrush = new SolidColorBrush(Color.FromRgb(47, 112, 170));
     private readonly Brush audioBrush = new SolidColorBrush(Color.FromRgb(52, 139, 91));
@@ -53,7 +52,7 @@ public partial class TimelineSurface : UserControl
     private Guid? selectedClipId;
     private long playheadTicks;
     private DragState? drag;
-    public bool HasActiveGesture => drag is not null || captionDrag is not null || RulerViewportHost.IsMouseCaptured || playheadHandle?.IsMouseCaptured == true;
+    public bool HasActiveGesture => drag is not null || trackDrag is not null || captionDrag is not null || RulerViewportHost.IsMouseCaptured || playheadHandle?.IsMouseCaptured == true;
     private bool followSuspended;
     private bool automaticScroll;
     public void BeginPlaybackFollow() => followSuspended = false;
@@ -118,6 +117,7 @@ public partial class TimelineSurface : UserControl
     private void CancelGesture()
     {
         if (drag is { } active) active.Thumb.CancelDrag();
+        if (trackDrag is { } moving) moving.Thumb.CancelDrag();
         CancelCaptionDrag();
     }
 
@@ -231,7 +231,7 @@ public partial class TimelineSurface : UserControl
     }
     private void RebuildCore()
     {
-        if (drag is not null || captionDrag is not null) return;
+        if (drag is not null || trackDrag is not null || captionDrag is not null) return;
         ClearRippleMarker();
         BeginVisualPlan();
         RulerCanvas.Children.Clear();
@@ -332,6 +332,7 @@ public partial class TimelineSurface : UserControl
             var labelsPanel = (StackPanel)header.Child;
             labelsPanel.Children.RemoveAt(0);
             labelsPanel.Children.Insert(0, toggle);
+            AttachTrackDrag(labelsPanel, track);
         }
         Canvas.SetTop(header, geometry.Row(row).Top);
         header.Tag = track.Id == Guid.Empty ? $"new-{row}" : track.Id;
@@ -400,7 +401,7 @@ public partial class TimelineSurface : UserControl
     private Thumb TrimThumb(ClipVisual state, HorizontalAlignment alignment, TrimEdge edge)
     {
         var thumb = GestureThumb();
-        thumb.Width = Math.Min(10, state.Width / 3); thumb.HorizontalAlignment = alignment;
+        thumb.Width = Math.Min(14, state.Width / 2); thumb.HorizontalAlignment = alignment;
         thumb.ToolTip = edge == TrimEdge.Start ? EditorText.Choose("開始位置をトリム", "Trim start") : EditorText.Choose("終了位置をトリム", "Trim end");
         var handle = new FrameworkElementFactory(typeof(Border));
         handle.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)));
@@ -429,7 +430,8 @@ public partial class TimelineSurface : UserControl
         playheadHandle.DragStarted += (_, _) => SetPlayhead(Mouse.GetPosition(TimelineViewportHost).X);
         playheadHandle.DragDelta += (_, _) => SetPlayhead(Mouse.GetPosition(TimelineViewportHost).X);
         playheadHandle.DragCompleted += (_, _) => SetPlayhead(Mouse.GetPosition(TimelineViewportHost).X);
-        Canvas.SetLeft(playheadHandle, x - 5); Canvas.SetTop(playheadHandle, 0); Panel.SetZIndex(playheadHandle, 4);
+        // Scrub in empty lanes; clips and their trim handles must win hit testing.
+        Canvas.SetLeft(playheadHandle, x - 5); Canvas.SetTop(playheadHandle, 0); Panel.SetZIndex(playheadHandle, 0);
         TimelineCanvas.Children.Add(playheadHandle);
     }
 
@@ -475,42 +477,40 @@ public partial class TimelineSurface : UserControl
     {
         var thumb = (Thumb)sender;
         var value = (TrimVisual)thumb.Tag;
+        followSuspended = true;
         Select(value.Visual.Clip.Id, rebuild: false);
         if (!thumb.IsDescendantOf(TimelineCanvas)) { thumb.CancelDrag(); return; }
         drag = new(value.Visual, thumb, thumb.Parent as FrameworkElement ?? thumb, value.Edge, Mouse.GetPosition(TimelineViewportHost));
         Panel.SetZIndex(drag.Element, 2);
         Focus();
+        UpdateTrimPreview();
     }
 
     private void Trim_DragDelta(object sender, DragDeltaEventArgs e)
     {
         if (drag is null) return;
         drag.DeltaX = Mouse.GetPosition(TimelineViewportHost).X - drag.PointerStart.X;
-        if (drag.Edge == TrimEdge.Start)
-        {
-            double delta = Math.Clamp(drag.DeltaX, -drag.Visual.Left, drag.Visual.Width - Math.Min(MinimumClipWidth, drag.Visual.Width));
-            Canvas.SetLeft(drag.Element, drag.Visual.Left + delta);
-            drag.Element.Width = drag.Visual.Width - delta;
-        }
-        else drag.Element.Width = Math.Max(MinimumClipWidth, drag.Visual.Width + drag.DeltaX);
+        UpdateTrimPreview();
     }
 
     private void Trim_DragCompleted(object sender, DragCompletedEventArgs e)
     {
-        if (drag is null || project is null || sequence is null || drag.Edge is not { } edge) return;
-        var current = drag; drag = null;
-        if (e.Canceled || (current.DeltaX == 0 && current.DeltaY == 0)) { Rebuild(); return; }
-        long delta = viewport.DeltaPixelsToTicks((decimal)current.DeltaX);
-        long candidate;
-        try { candidate = checked((edge == TrimEdge.Start ? current.Visual.Clip.StartTicks : current.Visual.Clip.EndTicks) + delta); }
-        catch (OverflowException) { Fail("INVALID_TRIM", "The trim edge is outside the media range.", current.Visual.Clip.Id); Rebuild(); return; }
-        candidate = Math.Max(0, candidate);
-        candidate = Snap(candidate, current.Visual.Clip.Id);
-        Dispatch(TimelineEditPlanner.Trim(project, sequence.Id, current.Visual.Clip.Id, edge, candidate));
+        if (drag is null || project is null || sequence is null || drag.Edge is null) return;
+        var current = drag;
+        if (!e.Canceled) UpdateTrimPreview();
+        drag = null;
+        ClearTrimFeedback();
+        if (e.Canceled || current.DeltaX == 0) { Rebuild(); return; }
+        if (current.TrimPlan is { } plan) Dispatch(plan);
+        else Rebuild();
     }
 
     private void TimelineSurface_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && trackDrag is { } moving)
+        {
+            moving.Thumb.CancelDrag(); e.Handled = true; return;
+        }
         if (e.Key == Key.Escape && captionDrag is not null)
         {
             CancelCaptionDrag(); e.Handled = true; return;
@@ -682,6 +682,9 @@ public partial class TimelineSurface : UserControl
         public bool HasRippleTarget { get; set; }
         public Guid? RippleTarget { get; set; }
         public Result<TimelineReorderPlan>? Ripple { get; set; }
+        public Result<TrimClip>? TrimPlan { get; set; }
+        public long? TrimTicks { get; set; }
     }
 }
+
 
