@@ -1,4 +1,43 @@
-# Kachinco Linux CLI 0.1.9
+# Kachinco Linux CLI 0.1.10
+
+Includes the staged-media registration implementation from #146 and the subsequent
+reviewed main baseline through #149 (1b4b77c0f4bbe7346254a14d5e1f0654e06cec6a).
+This release is built from that combined source; it does not reuse the older
+0.1.9 image or a pre-fix #146 candidate.
+
+Four Edit-only guarded media_import_begin/status/finish/cancel tools verify and
+register existing image/video/audio files under the active workspace media
+directory without retransferring, copying, moving or deleting the payload.
+Maximum file size is 10 GiB. Preparation hashes/probes asynchronously; explicit
+finish uses fresh guards, ordinary native RegisterMedia and shared Undo/Redo.
+Durable receipts preserve consumed IDs and unknown-outcome recovery, so retries
+never resurrect a registration undone by the user. Project schema and the
+existing 512 MiB upload limits are unchanged.
+
+Refresh only this producer's Hub catalog with the four reviewed import schemas
+after update, retaining its other tools, identity, settings and credentials.
+The CLI catalog grows from 19 to 23 tools. Operator opt-in is still required:
+sourcePolicy=writeOnce and a separate durable local importJournalRoot in
+workspace.json. Verify Files publication/retention and server-side writer controls
+before opting in; a successful transfer or read-only client mount alone is not
+that guarantee. Keep automatic deletion disabled. Registration, project save,
+application use and Files receipt acknowledgement are separate steps.
+See the repository's docs/workspace-media-import.md and ADR 0040 for configuration,
+bounds, cancellation, recovery and actual-use acknowledgement.
+
+The combined source baseline also contains #149's track drag reorder and bounded
+trim/snap preview corrections, accessibility, gesture cleanup and short-clip hit
+testing fixes. Those WPF interactions require the corresponding Windows build;
+installing this Linux CLI release does not update a running Windows desktop.
+Their shared Core behavior and Windows regressions remain in the paired CI gates.
+
+The Updater recipe keeps the existing seven settings keys and original mount,
+GPU/render-node and credential contract. Updating retains workspace configuration,
+projects, media and exports. This release does not auto-enable import policy or
+move existing media. Current 0.1.9 installations are explicitly compatible.
+Physical 10 GiB/NAS/source-retention acceptance is separate from software CI.
+
+## Included CLI 0.1.9 changes
 
 Fixes project inspection replies that exceeded the desktop/Hub transport budget.
 The existing read-only `get_project` now supports bounded `summary`, `assets`,

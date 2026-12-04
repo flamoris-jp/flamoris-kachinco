@@ -1,6 +1,6 @@
 {
   "application_id": "flamoris-kachinco-cli",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "platform": "linux/amd64",
   "compatible_from": [
     "0.1.0",
@@ -11,6 +11,7 @@
     "0.1.5",
     "0.1.6",
     "0.1.7",
-    "0.1.8"
+    "0.1.8",
+    "0.1.9"
   ]
 }
