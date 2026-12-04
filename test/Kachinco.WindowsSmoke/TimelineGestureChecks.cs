@@ -97,6 +97,12 @@ internal static class TimelineGestureChecks
             BeginTrim(false); PreviewTrim(40); Load(); await Layout();
             Check(!surface.HasActiveGesture && NativeProjectCodec.Serialize(session.GetProject().Project!).Value == original,
                 "document refresh cancels trim without mutation");
+            surface.ZoomBy(.05m); surface.SetCursorTicks(0); await Layout();
+            grid = Grid();
+            point = grid.TranslatePoint(new(grid.ActualWidth / 2, grid.ActualHeight / 2), surface);
+            hit = surface.InputHitTest(point) as DependencyObject;
+            while (hit is not null && hit is not Thumb) hit = VisualTreeHelper.GetParent(hit);
+            Check(ReferenceEquals(hit, grid.Children.OfType<Thumb>().First()), "short clip retains its center move target");
             Console.WriteLine("WPF track drag/cancel/native history, trim/playhead hit testing, snapped and unsnapped preview/commit, source/neighbor limits: PASS");
         }
         finally { surface.DisposeVisualizations(); window.Close(); }

@@ -412,7 +412,8 @@ public partial class TimelineSurface : UserControl
     private Thumb TrimThumb(ClipVisual state, HorizontalAlignment alignment, TrimEdge edge)
     {
         var thumb = GestureThumb();
-        thumb.Width = Math.Min(14, state.Width / 2); thumb.HorizontalAlignment = alignment;
+        // Preserve a move target in the middle even for very short clips.
+        thumb.Width = Math.Min(14, state.Width / 3); thumb.HorizontalAlignment = alignment;
         thumb.ToolTip = edge == TrimEdge.Start ? EditorText.Choose("開始位置をトリム", "Trim start") : EditorText.Choose("終了位置をトリム", "Trim end");
         var handle = new FrameworkElementFactory(typeof(Border));
         handle.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)));
