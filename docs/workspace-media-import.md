@@ -12,11 +12,11 @@ consumer mount cannot prevent writes from other clients. Current Files guarantee
 must be checked separately. Do not enable the feature merely because transfer
 completed or a hash matched once.
 
-CLI: add both string fields to the operator-owned workspace.json, preserving
+CLI: add the required policy/journal strings and optional prefix to the operator-owned workspace.json, preserving
 existing projectsRoot/projectName/temporaryExportRoot/requiredMount:
 
 ```json
-{"sourcePolicy":"writeOnce","importJournalRoot":"/data/media-import-control"}
+{"sourcePolicy":"writeOnce","importJournalRoot":"/data/projects/media-import-control","importRelativePrefix":"published"}
 ```
 
 Create the separate durable **local** control directory with appropriate service
@@ -24,11 +24,27 @@ permissions first. Do not place it inside media, projects or temporary exports.
 Without these fields, calls return import_not_configured. Configuration is read on
 normal restart; no remote root-selection API is added.
 
+CLI 0.1.11 adds optional `importRelativePrefix`. On a mixed editable workspace,
+set it to the protected publication directory relative to the existing `media/`.
+`relativeName` still includes that prefix, for example
+`published/<Files-exchange-UUID>/take.mov`. Other names are refused before jobs,
+hashing, probing or history changes. Matching is ordinal and component-bounded;
+`published-other/` is not eligible. The full existing name/format/link/version
+checks still apply. Without this field the previous whole-media-directory
+attestation is retained for installations where that entire directory is managed
+write-once. Do not use whole-directory opt-in on an ordinary editable share.
+
+Files 0.5.1's separately provisioned managed write-once prefix can satisfy the
+publication side when its actual server principals, append-only namespace,
+read-only completed files/directories, retention and consumer mount are verified.
+Transfer to that prefix with the final name initially; do not chmod, rename or
+move a previously acknowledged destination to manufacture a protected receipt.
+
 Windows: local operator file
 `%LOCALAPPDATA%/FLAMORIS/Kachinco/staged-media.json`:
 
 ```json
-{"projectDirectory":"D:\\Movies\\Jubaku","journalRoot":"D:\\KachincoImportControl","sourcePolicy":"writeOnce"}
+{"projectDirectory":"D:\\Movies\\Jubaku","journalRoot":"D:\\KachincoImportControl","sourcePolicy":"writeOnce","importRelativePrefix":"published"}
 ```
 
 The open saved project's directory must exactly match. Only its media/ is eligible;

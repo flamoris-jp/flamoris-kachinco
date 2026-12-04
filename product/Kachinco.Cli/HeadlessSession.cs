@@ -77,7 +77,7 @@ public sealed class HeadlessSession : IDisposable
         if (!replace.Success) throw new InvalidDataException("Project validation failed.");
     }
     private WorkspaceMediaImportStore Imports() => imports ??= workspace?.ImportJournalRoot is not null
-        ? new(workspace.MediaDirectory, workspace.ProjectDirectory, workspace.ImportJournalRoot, new FfprobeMediaProbe(), workspace.VerifyAvailable)
+        ? new(workspace.MediaDirectory, workspace.ProjectDirectory, workspace.ImportJournalRoot, new FfprobeMediaProbe(), workspace.VerifyAvailable, relativePrefix: workspace.ImportRelativePrefix)
         : throw new McpFault("import_not_configured");
     public void RevokeImports() { imports?.Dispose(); imports = null; }
     private void ImportChanged()

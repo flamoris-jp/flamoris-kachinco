@@ -16,6 +16,7 @@ public sealed class WorkspaceMediaImportStore : IDisposable
     private const long MaximumJournalBytes = 64L * 1024 * 1024;
     private readonly object gate = new();
     private readonly string root, projectDirectory, journalPath;
+    private readonly string? relativePrefix;
     private readonly IMediaProbe probe;
     private readonly Action verifyWorkspace;
     private readonly TimeProvider clock;
@@ -47,9 +48,11 @@ public sealed class WorkspaceMediaImportStore : IDisposable
         string Checkpoint = "unconfirmed", string ApplicationUse = "unverified", string FilesAcknowledgement = "not_observed", string? ReadyExpiresAt = null);
 
     public WorkspaceMediaImportStore(string mediaRoot, string projectDirectory, string controlRoot,
-        IMediaProbe probe, Action verifyWorkspace, TimeProvider? clock = null)
+        IMediaProbe probe, Action verifyWorkspace, TimeProvider? clock = null, string? relativePrefix = null)
     {
         root = Path.GetFullPath(mediaRoot); this.projectDirectory = Path.GetFullPath(projectDirectory);
+        if (relativePrefix is not null) WorkspaceMediaSource.ValidateName(relativePrefix, requireMediaFormat: false);
+        this.relativePrefix = relativePrefix;
         if (!Path.IsPathFullyQualified(controlRoot) || Inside(root, controlRoot) || Inside(controlRoot, root))
             throw new ArgumentException("Control and media roots must be separate.");
         var binding = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(OperatingSystem.IsWindows()
@@ -64,6 +67,8 @@ public sealed class WorkspaceMediaImportStore : IDisposable
     public View Begin(Guid id, string name, long size, string sha256, ProjectSnapshot snapshot, string documentToken)
     {
         WorkspaceMediaSource.ValidateName(name);
+        if (relativePrefix is not null && !name.StartsWith(relativePrefix + "/", StringComparison.Ordinal))
+            throw new McpFault("import_source_not_allowed");
         if (id == Guid.Empty || size is < 1 or > MaximumFileBytes || !MediaUploadStore.DigestValid(sha256)) throw new McpFault("invalid_import");
         lock (gate)
         {
