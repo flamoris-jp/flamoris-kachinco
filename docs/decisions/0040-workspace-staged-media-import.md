@@ -114,6 +114,25 @@ the original bytes merely because Kachinco registered them.
 
 ## Acceptance
 
+### Scoped publication in a mixed editable workspace
+
+The operator may optionally configure `importRelativePrefix`, a validated portable
+directory relative to the existing active `media/`. CLI and local desktop settings
+use the same store-level restriction. A begin name must retain this prefix and a
+component separator with ordinal matching; reject other names before receipts,
+worker admission, hashing or probing. Full name/format/native identity checks are
+unchanged. Registration still retains the ordinary project-relative
+`media/<prefix>/...` path. No project schema, root-selection API or tool schema
+changes. Status and consumed receipts remain historical; tighter configuration
+never licenses a replay. If omitted, the operator still attests the whole-media
+contract of the original implementation; do not apply that default to a generally
+editable share. The setting restricts eligibility, not filesystem permissions.
+
+Files' separately provisioned managed write-once prefix can provide server-side
+publication/retention for this domain. It is not inferred from transfer success:
+verify its actual namespace protections, exclusive trusted publisher UID, read-only
+completed files/directories, disabled cleanup and consumer identity on the target.
+
 Linux/Windows guarded-job, native file identity, real media, cancellation,
 revocation, expiration, version/digest failure, registration failure, Undo/Redo,
 restart, corrupt journal and unknown-intent tests are required. Pin producer/Core

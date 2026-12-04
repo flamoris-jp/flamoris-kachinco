@@ -1,4 +1,24 @@
-# Kachinco Linux CLI 0.1.10
+# Kachinco Linux CLI 0.1.11
+
+Adds optional operator-owned `importRelativePrefix` to restrict staged-media
+registration to a protected publication domain inside the active `media/`.
+Other names are rejected before receipts/hash/probe work or project mutations.
+Matching is ordinal and component-bounded. CLI and local Windows configuration
+reuse the same store check; paths remain normal project-relative `media/...`.
+
+Use this setting for a mixed editable workspace whose new material is published
+through a verified Files managed write-once prefix. The setting does not harden
+files, enable Files, change a mount, or infer retention from a successful transfer.
+Confirm actual server protections and publisher/consumer principals before opt-in;
+keep cleanup disabled. Existing whole-directory write-once configurations remain
+compatible when the optional scope is absent.
+
+Public MCP tool names/input schemas, project codec, upload bounds, native history
+and consumed/unknown receipt semantics are unchanged. Updater settings and existing
+workspace configuration remain retained; update-time opt-in is not automatic.
+Physical 10 GiB/CIFS/codec acceptance remains separate. Compatible from 0.1.10.
+
+## Included CLI 0.1.10 changes
 
 Includes the staged-media registration implementation from #146 and the subsequent
 reviewed main baseline through #149 (1b4b77c0f4bbe7346254a14d5e1f0654e06cec6a).

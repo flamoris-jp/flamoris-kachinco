@@ -85,14 +85,14 @@ public sealed class WorkspaceMediaSource : IDisposable
         using var current = Open(root, name);
         if (current.stamp != stamp) throw new McpFault("source_changed");
     }
-    public static void ValidateName(string name)
+    public static void ValidateName(string name, bool requireMediaFormat = true)
     {
         if (string.IsNullOrWhiteSpace(name) || Encoding.UTF8.GetByteCount(name) > 1024 || name != name.Normalize(NormalizationForm.FormC) ||
             name.Any(char.IsControl) || name.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|']) >= 0) throw new McpFault("invalid_import_name");
         string[] parts = name.Split('/');
         if (parts.Length > 8 || parts.Any(p => p.Length is < 1 or > 180 || Encoding.UTF8.GetByteCount(p) > 255 ||
             p != p.Trim() || p.StartsWith('.') || p.EndsWith('.') || Reserved(p.Split('.')[0]))) throw new McpFault("invalid_import_name");
-        if (!Kachinco.Core.MediaSourceFormats.TryGetKind(name, out _)) throw new McpFault("invalid_import_name");
+        if (requireMediaFormat && !Kachinco.Core.MediaSourceFormats.TryGetKind(name, out _)) throw new McpFault("invalid_import_name");
     }
     private static bool Reserved(string name) => new[] { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",

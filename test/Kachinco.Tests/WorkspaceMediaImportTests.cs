@@ -15,6 +15,29 @@ public sealed class WorkspaceMediaImportTests
 {
     private static readonly byte[] Bytes = Encoding.UTF8.GetBytes("write-once staged media fixture");
     [TestMethod]
+    public async Task OperatorPrefixRejectsEditableNeighborsBeforeWorkAndPreservesNativeRelativePaths()
+    {
+        using var h = new Harness(relativePrefix: "published"); using var grant = await h.Enable();
+        long revision = h.F.Session.GetProject().Revision;
+        foreach (string name in new[] { "voice.wav", "published-other/voice.wav", "published", "Published/take/voice.wav" })
+        {
+            var rejected = await h.Call(grant, "media_import_begin", new { jobId = Guid.NewGuid(), relativeName = name, sizeBytes = Bytes.Length.ToString(), sha256 = MediaUploadStore.Hash(Bytes) });
+            Assert.IsTrue(rejected.IsError);
+        }
+        Assert.AreEqual(0, h.Probe.Calls); Assert.AreEqual(0, Directory.GetFiles(h.Control).Length);
+        Assert.AreEqual(revision, h.F.Session.GetProject().Revision);
+        Directory.CreateDirectory(Path.Combine(h.Root, "published", "take"));
+        File.WriteAllBytes(Path.Combine(h.Root, "published", "take", "voice.wav"), Bytes);
+        Guid id = Guid.NewGuid();
+        Assert.IsFalse((await h.Call(grant, "media_import_begin", new { jobId = id, relativeName = "published/take/voice.wav", sizeBytes = Bytes.Length.ToString(), sha256 = MediaUploadStore.Hash(Bytes) })).IsError);
+        var ready = await h.Ready(id);
+        Assert.IsFalse((await h.Call(grant, "media_import_finish", new { jobId = id, readyVersion = ready.ReadyVersion })).IsError);
+        Assert.AreEqual("media/published/take/voice.wav", h.F.Project.Assets.Single(a => a.Id == id).SourcePath);
+        Assert.IsTrue(h.F.Session.Undo().Success);
+        Assert.IsFalse((await h.Call(grant, "media_import_finish", new { jobId = id, readyVersion = ready.ReadyVersion })).IsError);
+        Assert.IsFalse(h.F.Project.Assets.Any(a => a.Id == id));
+    }
+    [TestMethod]
     public void CatalogPinsActualCoreEnvelopeAndEditAdmission()
     {
         using var h = new Harness();
@@ -288,15 +311,16 @@ public sealed class WorkspaceMediaImportTests
         public Fixture F = new(); public Probe Probe = new(); public WorkspaceMediaImportStore Store;
         public KachincoMcpHost Host; public McpBoundary Boundary; public int Changes;
         private readonly TimeProvider? clock; private readonly bool real;
+        private readonly string? relativePrefix;
         private readonly SemaphoreSlim lane = new(1);
-        public Harness(bool realProbe = false, TimeProvider? clock = null)
+        public Harness(bool realProbe = false, TimeProvider? clock = null, string? relativePrefix = null)
         {
-            this.clock = clock; real = realProbe; Directory.CreateDirectory(Root); Directory.CreateDirectory(Control); File.WriteAllBytes(Source, Bytes);
+            this.clock = clock; this.relativePrefix = relativePrefix; real = realProbe; Directory.CreateDirectory(Root); Directory.CreateDirectory(Control); File.WriteAllBytes(Source, Bytes);
             Store = NewStore(); Host = new(F.Session, () => false, async (action, token) => { await lane.WaitAsync(token); try { action(); } finally { lane.Release(); } });
             F.Session.DocumentReplacing += Store.Dispose;
             Boundary = new(Host, WorkspaceMediaImportMcpTools.Create(F.Session, () => Store, () => Changes++), new(), new(KachincoLogging.Create().Logger));
         }
-        public WorkspaceMediaImportStore NewStore() => new(Root, Parent, Control, real ? new FfprobeMediaProbe() : Probe, () => { }, clock);
+        public WorkspaceMediaImportStore NewStore() => new(Root, Parent, Control, real ? new FfprobeMediaProbe() : Probe, () => { }, clock, relativePrefix);
         public async Task<CapabilityGrant> Enable(McpPermission permission = McpPermission.Edit) { var grant = await Boundary.EnableAsync(permission); grant.Revoked.Register(Store.Dispose); return grant; }
         public RequestGuard Guard() => new(Host.Snapshot.RuntimeId, Host.Snapshot.DocumentToken, Host.Snapshot.Revision);
         public Task<McpResult> Call(CapabilityGrant grant, string tool, object input, RequestGuard? guard = null) => Boundary.InvokeAsync(grant, tool, JsonSerializer.SerializeToElement(input), guard ?? Guard(), default);

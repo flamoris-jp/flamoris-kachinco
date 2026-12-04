@@ -11,6 +11,27 @@ namespace Kachinco.Tests;
 public sealed class WorkspaceStorageTests
 {
     [TestMethod]
+    public async Task ImportPrefixIsOptionalPortableAndRequiresExplicitPolicy()
+    {
+        using var area = new Area();
+        string control = Path.Combine(Path.GetDirectoryName(area.Config)!, "control"); Directory.CreateDirectory(control);
+        async Task<WorkspaceStorage> Config(string? prefix, bool configured = true)
+        {
+            var value = new Dictionary<string, string> { ["projectsRoot"] = area.Root, ["projectName"] = "Movie", ["temporaryExportRoot"] = area.Temporary };
+            if (configured) { value["sourcePolicy"] = "writeOnce"; value["importJournalRoot"] = control; }
+            if (prefix is not null) value["importRelativePrefix"] = prefix;
+            File.WriteAllText(area.Config, JsonSerializer.Serialize(value));
+            return await WorkspaceStorage.LoadAsync(area.Config);
+        }
+        Assert.IsNull((await Config(null)).ImportRelativePrefix);
+        Assert.AreEqual("published", (await Config("published")).ImportRelativePrefix);
+        Assert.AreEqual("incoming/published", (await Config("incoming/published")).ImportRelativePrefix);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Config("published", configured: false));
+        foreach (string prefix in new[] { "", "/published", "../published", "published/..", ".hidden", "published\\take", "published.", "NUL" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => Config(prefix));
+        Assert.AreEqual(0, Directory.GetFileSystemEntries(area.Root).Length);
+    }
+    [TestMethod]
     public async Task ConfigSelectsIndependentProjectsAndRestartPreservesGuardedCheckpoint()
     {
         using var area = new Area(); var first = await area.Configure("Gravity Green"); first.Prepare();

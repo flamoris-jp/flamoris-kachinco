@@ -14,8 +14,9 @@ public static class WorkspaceMediaImportSettings
         using var json = JsonDocument.Parse(file);
         var root = json.RootElement;
         string[] fields = ["projectDirectory", "journalRoot", "sourcePolicy"];
-        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != fields.Length ||
-            root.EnumerateObject().Any(p => !fields.Contains(p.Name) || p.Value.ValueKind != JsonValueKind.String) || fields.Any(f => !root.TryGetProperty(f, out _)) ||
+        string[] allowed = [.. fields, "importRelativePrefix"];
+        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().GroupBy(p => p.Name).Any(g => g.Count() != 1) ||
+            root.EnumerateObject().Any(p => !allowed.Contains(p.Name) || p.Value.ValueKind != JsonValueKind.String) || fields.Any(f => !root.TryGetProperty(f, out _)) ||
             root.GetProperty("sourcePolicy").GetString() != "writeOnce") throw new McpFault("import_not_configured");
         string project = root.GetProperty("projectDirectory").GetString()!, control = root.GetProperty("journalRoot").GetString()!;
         if (!Path.IsPathFullyQualified(project) || !Path.IsPathFullyQualified(control) || Path.GetFullPath(project) != Path.GetDirectoryName(Path.GetFullPath(projectPath)))
@@ -27,6 +28,7 @@ public static class WorkspaceMediaImportSettings
             for (string? p = media; p is not null; p = Path.GetDirectoryName(p))
                 if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new McpFault("workspace_changed");
         }
-        return new(media, project, control, probe, Verify);
+        return new(media, project, control, probe, Verify,
+            relativePrefix: root.TryGetProperty("importRelativePrefix", out var prefix) ? prefix.GetString() : null);
     }
 }

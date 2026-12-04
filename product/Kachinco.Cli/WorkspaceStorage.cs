@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using Flamoris.Mcp.Core;
+using Kachinco.Infrastructure;
 
 namespace Kachinco.Cli;
 
@@ -11,12 +13,13 @@ public sealed class WorkspaceStorage
     public string TemporaryExportRoot { get; }
     public string? RequiredMount { get; }
     public string? ImportJournalRoot { get; }
+    public string? ImportRelativePrefix { get; }
     public string ProjectDirectory => Path.Combine(ProjectsRoot, ProjectName);
     public string ProjectPath => Path.Combine(ProjectDirectory, "project.fkproj");
     public string MediaDirectory => Path.Combine(ProjectDirectory, "media");
     public string ExportDirectory => Path.Combine(ProjectDirectory, "exports");
 
-    private WorkspaceStorage(string root, string name, string temporary, string? mount, string? policy, string? importJournal)
+    private WorkspaceStorage(string root, string name, string temporary, string? mount, string? policy, string? importJournal, string? importPrefix)
     {
         ProjectsRoot = Absolute(root); TemporaryExportRoot = Absolute(temporary);
         if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name != name.Trim() ||
@@ -30,6 +33,13 @@ public sealed class WorkspaceStorage
         if ((policy is null) != (importJournal is null) || (policy is not null && policy != "writeOnce"))
             throw new InvalidDataException("Media import requires sourcePolicy=writeOnce and importJournalRoot together.");
         ImportJournalRoot = importJournal is null ? null : Absolute(importJournal);
+        if (importPrefix is not null)
+        {
+            if (ImportJournalRoot is null) throw new InvalidDataException("Import prefix requires configured write-once import policy.");
+            try { WorkspaceMediaSource.ValidateName(importPrefix, requireMediaFormat: false); }
+            catch (McpFault error) { throw new InvalidDataException("Import prefix must be a portable relative directory.", error); }
+        }
+        ImportRelativePrefix = importPrefix;
         if (ImportJournalRoot is not null && (Inside(ImportJournalRoot, ProjectsRoot) || Inside(ProjectsRoot, ImportJournalRoot) ||
             Inside(ImportJournalRoot, TemporaryExportRoot) || Inside(TemporaryExportRoot, ImportJournalRoot)))
             throw new InvalidDataException("Import control root must be separate from projects and export jobs.");
@@ -43,7 +53,7 @@ public sealed class WorkspaceStorage
         using var document = JsonDocument.Parse(await Program.ReadBoundedAsync(path, 16384, token));
         var json = document.RootElement;
         string[] required = ["projectsRoot", "projectName", "temporaryExportRoot"];
-        string[] allowed = [.. required, "requiredMount", "sourcePolicy", "importJournalRoot"];
+        string[] allowed = [.. required, "requiredMount", "sourcePolicy", "importJournalRoot", "importRelativePrefix"];
         if (json.ValueKind != JsonValueKind.Object || json.EnumerateObject().Any(p => !allowed.Contains(p.Name)) ||
             json.EnumerateObject().GroupBy(p => p.Name).Any(g => g.Count() != 1) ||
             required.Any(p => !json.TryGetProperty(p, out _)) || json.EnumerateObject().Any(p => p.Value.ValueKind != JsonValueKind.String))
@@ -51,7 +61,8 @@ public sealed class WorkspaceStorage
         return new(json.GetProperty("projectsRoot").GetString()!, json.GetProperty("projectName").GetString()!,
             json.GetProperty("temporaryExportRoot").GetString()!, json.TryGetProperty("requiredMount", out var mount) ? mount.GetString() : null,
             json.TryGetProperty("sourcePolicy", out var policy) ? policy.GetString() : null,
-            json.TryGetProperty("importJournalRoot", out var imports) ? imports.GetString() : null);
+            json.TryGetProperty("importJournalRoot", out var imports) ? imports.GetString() : null,
+            json.TryGetProperty("importRelativePrefix", out var prefix) ? prefix.GetString() : null);
     }
 
     public void VerifyAvailable()
